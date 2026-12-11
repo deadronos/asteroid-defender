@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { MAX_PENDING_SPAWNS } from "../config/spawning";
+import { ASTEROID_CONFIGS } from "../components/asteroid/config";
 import {
   clearAsteroidSpawns,
   drainAsteroidSpawns,
@@ -105,7 +106,7 @@ describe("asteroidSpawnQueue: safety valve and telemetry", () => {
 
   it("reports ambient and fragment enqueues separately", () => {
     enqueueAsteroidSpawn({ id: "a", pos: [0, 0, 0], type: "tank" });
-    enqueueAsteroidFragment([0, 0, 0]);
+    enqueueAsteroidFragment([0, 0, 0], "splitter");
 
     const snapshot = getSpawnStatsSnapshot();
     expect(snapshot.ambientEnqueued).toBe(1);
@@ -128,7 +129,7 @@ describe("enqueueAsteroidFragment", () => {
   });
 
   it("queues two swarmer spawns offset on the X axis from the given position", () => {
-    enqueueAsteroidFragment([10, 0, 0]);
+    enqueueAsteroidFragment([10, 0, 0], "splitter");
 
     const drained = drainAsteroidSpawns();
     expect(drained).toHaveLength(2);
@@ -136,22 +137,65 @@ describe("enqueueAsteroidFragment", () => {
     expect(drained[1].type).toBe("swarmer");
     expect(drained[0].pos).toEqual([12, 0, 0]);
     expect(drained[1].pos).toEqual([8, 0, 0]);
+    expect(drained[0].healthScale).toBe(1);
+    expect(drained[1].healthScale).toBe(1);
   });
 
   it("assigns unique ids to the two fragments", () => {
-    enqueueAsteroidFragment([0, 0, 0]);
+    enqueueAsteroidFragment([0, 0, 0], "splitter");
     const drained = drainAsteroidSpawns();
     expect(drained[0].id).not.toBe(drained[1].id);
   });
 
   it("appends to existing queued spawns in order", () => {
     enqueueAsteroidSpawn({ id: "a", pos: [0, 0, 0], type: "tank" });
-    enqueueAsteroidFragment([5, 5, 5]);
+    enqueueAsteroidFragment([5, 5, 5], "splitter");
 
     const drained = drainAsteroidSpawns();
     expect(drained.map((s) => s.type)).toEqual(["tank", "swarmer", "swarmer"]);
     expect(drained[0].pos).toEqual([0, 0, 0]);
     expect(drained[1].pos).toEqual([7, 5, 5]);
     expect(drained[2].pos).toEqual([3, 5, 5]);
+  });
+});
+
+describe("enqueueAsteroidFragment: config-driven composition", () => {
+  const splitterFragments = ASTEROID_CONFIGS.splitter.fragments;
+
+  beforeEach(() => {
+    clearAsteroidSpawns();
+  });
+
+  afterEach(() => {
+    ASTEROID_CONFIGS.splitter.fragments = splitterFragments;
+  });
+
+  it("derives fragment count, type, spread and health scale from the parent config", () => {
+    ASTEROID_CONFIGS.splitter.fragments = {
+      type: "tank",
+      count: 3,
+      spread: 4,
+      healthScale: 0.5,
+    };
+
+    enqueueAsteroidFragment([10, 0, 0], "splitter");
+
+    const drained = drainAsteroidSpawns();
+    expect(drained.map((s) => s.type)).toEqual(["tank", "tank", "tank"]);
+    expect(drained.map((s) => s.pos)).toEqual([
+      [14, 0, 0],
+      [10, 0, 0],
+      [6, 0, 0],
+    ]);
+    expect(drained.map((s) => s.healthScale)).toEqual([0.5, 0.5, 0.5]);
+    expect(drained.every((s) => s.source === "fragment")).toBe(true);
+  });
+
+  it("enqueues nothing when the destroyed type has no fragments config", () => {
+    expect(ASTEROID_CONFIGS.swarmer.fragments).toBeUndefined();
+
+    enqueueAsteroidFragment([0, 0, 0], "swarmer");
+
+    expect(drainAsteroidSpawns()).toHaveLength(0);
   });
 });

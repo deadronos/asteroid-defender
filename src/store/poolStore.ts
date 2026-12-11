@@ -11,6 +11,12 @@ export interface PooledAsteroid {
   active: boolean;
   pos: [number, number, number];
   type: AsteroidType;
+  /**
+   * Health multiplier for this activation, carried from `SpawnData` so
+   * fragment spawns can differ from their type's base health. Undefined for
+   * regular spawns; always replaced with the slot (never mutated in place).
+   */
+  healthScale?: number;
 }
 
 export interface PooledExplosion {
@@ -39,7 +45,9 @@ interface PoolState {
   explosionIdToIndex: Map<string, number>;
 
   // Actions
-  activateAsteroids: (spawns: Array<{ pos: [number, number, number]; type: AsteroidType }>) => void;
+  activateAsteroids: (
+    spawns: Array<{ pos: [number, number, number]; type: AsteroidType; healthScale?: number }>,
+  ) => void;
   deactivateAsteroid: (id: string) => void;
   triggerExplosion: (pos: [number, number, number], type: AsteroidType) => void;
   deactivateExplosion: (id: string) => void;
@@ -116,6 +124,7 @@ export const usePoolStore = create<PoolState>((set, get) => ({
             active: true,
             pos: spawns[s].pos,
             type: spawns[s].type,
+            healthScale: spawns[s].healthScale,
           };
           state.asteroidIdToIndex.set(slot.id, idx);
         }
@@ -175,6 +184,7 @@ export const usePoolStore = create<PoolState>((set, get) => ({
           active: true,
           pos: spawns[s].pos,
           type: spawns[s].type,
+          healthScale: spawns[s].healthScale,
         };
         state.asteroidIdToIndex.set(slot.id, idx);
       }
@@ -203,7 +213,12 @@ export const usePoolStore = create<PoolState>((set, get) => ({
 
     set((state) => {
       const newAsteroids = [...state.asteroids];
-      newAsteroids[idx] = { ...newAsteroids[idx], active: false, pos: getStoragePosition() };
+      newAsteroids[idx] = {
+        ...newAsteroids[idx],
+        active: false,
+        pos: getStoragePosition(),
+        healthScale: undefined,
+      };
       state.asteroidFreeList.push(idx);
       state.asteroidIdToIndex.delete(id);
       return {

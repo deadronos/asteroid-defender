@@ -50,8 +50,8 @@ const AsteroidLayer = memo(function AsteroidLayer({
       if (type === "splitter" && !isHit) {
         // Route fragments through the spawn queue so they share the
         // same backpressure, telemetry, and starvation reporting as
-        // regular spawns.
-        enqueueAsteroidFragment(pos);
+        // regular spawns. Composition comes from ASTEROID_CONFIGS[type].
+        enqueueAsteroidFragment(pos, type);
       }
     },
     [onShieldImpact],
@@ -66,6 +66,7 @@ const AsteroidLayer = memo(function AsteroidLayer({
           startPos={ast.pos}
           type={ast.type}
           active={ast.active}
+          healthScale={ast.healthScale}
           effectsQuality={effectsQuality}
           loadTier={loadTier}
           onDestroy={handleDestroy}
