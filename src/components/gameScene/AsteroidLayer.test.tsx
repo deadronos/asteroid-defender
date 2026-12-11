@@ -8,6 +8,7 @@ import Platform from "../Platform";
 import Turret from "../Turret";
 import { markBaseHit } from "../../game/combat";
 import { ECS, asteroidQuery } from "../../ecs/world";
+import { clearAsteroidSpawns, drainAsteroidSpawns } from "../../ecs/asteroidSpawnQueue";
 import { usePoolStore } from "../../store/poolStore";
 import useGameStore from "../../store/gameStore";
 import * as visualQuality from "../../utils/asteroidVisualQuality";
@@ -136,6 +137,7 @@ beforeEach(() => {
   ECS.clear();
   world = null;
   usePoolStore.getState().resetPools(POOL_SIZE);
+  clearAsteroidSpawns();
   useGameStore.setState({ gameState: "playing", asteroidsDestroyed: 0, activeAsteroids: 0 });
 });
 
@@ -214,6 +216,57 @@ describe("AsteroidLayer pool smoke test", () => {
     expect(liveIds()).toEqual([id]);
     expect(visibleAsteroids(renderer)).toHaveLength(1);
     expect(state.activeAsteroidCount).toBe(1);
+  }, 20000);
+
+  it("applies a spawn's health scale to the ECS entity", async () => {
+    const renderer = await mountLayer();
+
+    act(() => {
+      usePoolStore
+        .getState()
+        .activateAsteroids([{ pos: [10, 0, 0], type: "swarmer", healthScale: 0.5 }]);
+    });
+    await advance(renderer, 2);
+
+    expect(asteroidQuery.entities).toHaveLength(1);
+    // Swarmer base health is 40; the spawn's scale overrides it.
+    expect(asteroidQuery.entities[0].health).toBe(20);
+  }, 20000);
+
+  it("a splitter death queues its configured fragments and they activate with their health", async () => {
+    const renderer = await mountLayer();
+
+    act(() => {
+      usePoolStore.getState().activateAsteroids([{ pos: [10, 0, 0], type: "splitter" }]);
+    });
+    await advance(renderer, 2);
+    const splitter = asteroidQuery.entities[0];
+    expect(splitter.health).toBe(100);
+
+    splitter.health = 0;
+    await advance(renderer, 1);
+    expect(liveIds()).toEqual([]);
+
+    // Composition comes from ASTEROID_CONFIGS.splitter.fragments. The parent
+    // has drifted from its spawn point by now, so assert the spread relative
+    // to the pair (the queue unit test covers exact offsets).
+    const fragments = drainAsteroidSpawns();
+    expect(fragments).toHaveLength(2);
+    expect(fragments.map((f) => f.type)).toEqual(["swarmer", "swarmer"]);
+    expect(fragments.map((f) => f.healthScale)).toEqual([1, 1]);
+    expect(fragments[0].pos[0] - fragments[1].pos[0]).toBeCloseTo(4); // 2 * spread
+    expect(fragments.map((f) => f.pos.slice(1))).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+
+    act(() => {
+      usePoolStore.getState().activateAsteroids(fragments);
+    });
+    await advance(renderer, 2);
+
+    expect(asteroidQuery.entities).toHaveLength(2);
+    expect(asteroidQuery.entities.map((entity) => entity.health)).toEqual([40, 40]);
   }, 20000);
 
   it("destroy plus spawn in one batch keeps one live asteroid (#156)", async () => {

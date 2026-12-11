@@ -44,6 +44,8 @@ interface AsteroidProps {
   startPos: [number, number, number];
   type: AsteroidType;
   active: boolean; // Pooling: Object avoids physics/rendering workloads when inactive
+  /** Health multiplier carried from the spawn queue (fragment composition). */
+  healthScale?: number;
   effectsQuality: EffectsQuality;
   loadTier: LoadTier;
   onDestroy: (
@@ -61,6 +63,7 @@ function Asteroid({
   startPos,
   type,
   active,
+  healthScale,
   effectsQuality,
   loadTier,
   onDestroy,
@@ -86,6 +89,7 @@ function Asteroid({
     type,
     active,
     cfg,
+    healthScale,
     bodyRef: rbRef,
     materialRef,
     frameState,

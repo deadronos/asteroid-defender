@@ -45,6 +45,22 @@ describe("poolStore: activateAsteroids", () => {
     expect(after.activeAsteroidCount).toBe(0);
   });
 
+  it("carries the health scale onto the slot and does not leak it into a reused slot", () => {
+    const store = usePoolStore.getState();
+
+    store.activateAsteroids([{ pos: [1, 0, 0], type: "swarmer", healthScale: 0.5 }]);
+    const active = usePoolStore.getState().asteroids.find((a) => a.active)!;
+    expect(active.healthScale).toBe(0.5);
+
+    usePoolStore.getState().deactivateAsteroid(active.id);
+    // The free list is LIFO, so this reuses the slot that carried the scale.
+    store.activateAsteroids([{ pos: [2, 0, 0], type: "swarmer" }]);
+
+    const reused = usePoolStore.getState().asteroids.find((a) => a.id === active.id)!;
+    expect(reused.active).toBe(true);
+    expect(reused.healthScale).toBeUndefined();
+  });
+
   it("warns and drops excess spawns when the pool is full", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const store = usePoolStore.getState();

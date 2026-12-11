@@ -24,6 +24,8 @@ interface AsteroidLifecycleParams {
   type: AsteroidType;
   active: boolean;
   cfg: AsteroidConfig;
+  /** Multiplier on `cfg.health` for this activation (fragment composition). */
+  healthScale?: number;
   bodyRef: RefObject<RapierRigidBody | null>;
   materialRef: RefObject<THREE.MeshStandardMaterial | null>;
   frameState: RefObject<AsteroidFrameState>;
@@ -35,6 +37,7 @@ export function useAsteroidLifecycle({
   type,
   active,
   cfg,
+  healthScale,
   bodyRef,
   materialRef,
   frameState,
@@ -47,7 +50,7 @@ export function useAsteroidLifecycle({
         id,
         isAsteroid: true,
         position: new THREE.Vector3(...startPos),
-        health: cfg.health,
+        health: cfg.health * (healthScale ?? 1),
         asteroidType: type,
       });
       entityRef.current = entity;
@@ -90,7 +93,7 @@ export function useAsteroidLifecycle({
     };
     // Only re-trigger pooling setup when `active` alters, not when positions rapidly shift upstream.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, id, type, cfg.health]);
+  }, [active, id, type, cfg.health, healthScale]);
 
   return entityRef;
 }

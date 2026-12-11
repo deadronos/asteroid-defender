@@ -2,6 +2,7 @@ import { AsteroidType } from "./world";
 import { markTelemetry } from "../telemetry/runtime";
 import { nextId } from "../utils/id";
 import { MAX_PENDING_SPAWNS } from "../config/spawning";
+import { ASTEROID_CONFIGS } from "../components/asteroid/config";
 import { recordSpawnEnqueued, recordSpawnOverflow, setSpawnQueueDepth } from "./spawnStats";
 
 export interface SpawnData {
@@ -14,26 +15,21 @@ export interface SpawnData {
    * distinguish them from the ambient spawner. Defaults to "ambient".
    */
   source?: "ambient" | "fragment";
+  /**
+   * Multiplier on `type`'s base health, applied when the ECS entity is
+   * created. Fragment spawns inherit their parent's `fragments.healthScale`;
+   * undefined means full health.
+   */
+  healthScale?: number;
 }
-
-/**
- * Offsets (X, Y, Z) applied to the two fragments produced by a splitter
- * destruction. Preserves the historical ±2 X spread so the two swarmers
- * don't spawn co-located, which would cause overlapping colliders and
- * unpredictable Rapier physics on the first frame.
- */
-const FRAGMENT_OFFSETS: ReadonlyArray<[number, number, number]> = [
-  [2, 0, 0],
-  [-2, 0, 0],
-];
 
 let pendingSpawns: SpawnData[] = [];
 // Reused across drains so the per-frame drain does not allocate a new array.
 const drainBuffer: SpawnData[] = [];
 
 export function enqueueAsteroidSpawn(spawn: SpawnData) {
-  // Safety valve: never let the queue grow without bound. Realistic bursts
-  // (2 fragments per splitter, bounded by the asteroid pool) stay under this.
+  // Safety valve: never let the queue grow without bound. Fragment bursts are
+  // bounded by the asteroid pool, so realistic bursts stay under this.
   if (pendingSpawns.length >= MAX_PENDING_SPAWNS) {
     recordSpawnOverflow(1);
     markTelemetry("spawn-queue:overflow", {
@@ -56,7 +52,8 @@ export function enqueueAsteroidSpawn(spawn: SpawnData) {
 }
 
 /**
- * Enqueue two swarmer fragment spawns produced by a splitter destruction.
+ * Enqueue the fragments configured for `type` (see
+ * `ASTEROID_CONFIGS[type].fragments`) when it is destroyed.
  *
  * Routes fragments through the same queue as regular spawns so that:
  *  - The proximity backpressure in AsteroidSpawner observes fragment
@@ -64,17 +61,25 @@ export function enqueueAsteroidSpawn(spawn: SpawnData) {
  *  - Pool-starvation telemetry is reported via the same path.
  *  - The dev telemetry overlay shows the true activation rate.
  *
- * The two fragments are placed at the given position plus the
- * `FRAGMENT_OFFSETS` deltas, preserving the visual separation that the
- * pre-refactor `poolStore.activateSplitterFragments` provided.
+ * Offsets are derived from `fragments.spread`: the outermost fragment sits
+ * `spread` units from the parent on X and the rest are spaced evenly between
+ * `-spread` and `+spread`, so fragments never spawn co-located (overlapping
+ * colliders make the first Rapier frame unpredictable). `healthScale` rides
+ * along on the spawn so the pool can give each fragment its configured health.
  */
-export function enqueueAsteroidFragment(pos: [number, number, number]) {
-  for (const [dx, dy, dz] of FRAGMENT_OFFSETS) {
+export function enqueueAsteroidFragment(pos: [number, number, number], type: AsteroidType) {
+  const fragments = ASTEROID_CONFIGS[type].fragments;
+  if (!fragments) return;
+
+  const step = fragments.count > 1 ? (fragments.spread * 2) / (fragments.count - 1) : 0;
+  for (let i = 0; i < fragments.count; i++) {
+    const dx = fragments.count > 1 ? fragments.spread - i * step : 0;
     enqueueAsteroidSpawn({
       id: nextId(),
-      pos: [pos[0] + dx, pos[1] + dy, pos[2] + dz],
-      type: "swarmer",
+      pos: [pos[0] + dx, pos[1], pos[2]],
+      type: fragments.type,
       source: "fragment",
+      healthScale: fragments.healthScale,
     });
   }
 }
