@@ -7,9 +7,15 @@
  * baselines in `docs/visual-baseline/` with pixelmatch.
  *
  * Usage:
- *   npm run visual:baseline          # capture and compare
+ *   npm run visual:baseline          # capture and compare (software WebGL)
  *   npm run visual:baseline:update   # rewrite the committed baselines
  *   node tools/visual/visualBaseline.mjs --only=menu
+ *   node tools/visual/visualBaseline.mjs --gpu          # fast local capture
+ *   node tools/visual/visualBaseline.mjs --gpu --headed # watch it render
+ *
+ * `--gpu` uses the installed Chrome with the real GPU instead of SwiftShader.
+ * It is much faster for local iteration, but its output can differ from the
+ * software renderer, so the committed baselines stay software-captured.
  *
  * On-demand only: this is deliberately not wired into per-PR CI. Software
  * WebGL output is stable on one machine, but a different GPU/driver stack can
@@ -36,6 +42,8 @@ const viewport = { width: 1280, height: 720 };
 const maxDiffRatio = 0.02;
 const pixelThreshold = 0.1;
 const update = process.argv.includes("--update");
+const gpu = process.argv.includes("--gpu");
+const headed = process.argv.includes("--headed");
 const onlyArg = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyArg?.slice("--only=".length);
 
@@ -209,12 +217,18 @@ async function main() {
     }
 
     browser = await chromium.launch({
-      args: [
-        "--use-gl=angle",
-        "--use-angle=swiftshader",
-        "--enable-unsafe-swiftshader",
-        "--disable-dev-shm-usage",
-      ],
+      // --gpu runs the installed Chrome on the real GPU; the default keeps the
+      // reproducible software renderer used for the committed baselines.
+      ...(gpu ? { channel: "chrome" } : {}),
+      headless: !headed,
+      args: gpu
+        ? ["--disable-dev-shm-usage"]
+        : [
+            "--use-gl=angle",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+            "--disable-dev-shm-usage",
+          ],
     });
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();

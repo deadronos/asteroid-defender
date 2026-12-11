@@ -21,6 +21,21 @@ more than 2% of its pixels (per-pixel threshold 0.1 in pixelmatch).
 Set `VISUAL_BASE_URL` to reuse an already-running server instead. The first run
 needs a browser: `npx playwright install chromium`.
 
+### Fast local capture
+
+Software WebGL is slow. On a machine with a real GPU and Chrome installed, add
+`--gpu` (and optionally `--headed` to watch it) for a much faster capture:
+
+```sh
+node tools/visual/visualBaseline.mjs --gpu
+node tools/visual/visualBaseline.mjs --gpu --headed --only=menu
+```
+
+The committed baselines stay software-captured, because that is the
+reproducible stack. A GPU capture can differ slightly in antialiasing and
+bloom, so use `--gpu` to iterate quickly and re-check with the default software
+mode before committing a baseline.
+
 ## Scenes
 
 Defined in `tools/visual/visualBaseline.mjs`:
