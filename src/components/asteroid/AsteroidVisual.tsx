@@ -29,7 +29,7 @@ export default function AsteroidVisual({
   active,
 }: AsteroidVisualProps) {
   const asteroidMesh = (
-    <mesh geometry={geometries[type]}>
+    <mesh geometry={geometries[type]} castShadow={visualProfile.showShadows}>
       <meshStandardMaterial ref={materialRef} color={cfg.color} flatShading />
       {visualProfile.showEdges && <Edges scale={1} threshold={15} color="black" />}
     </mesh>
