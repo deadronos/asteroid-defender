@@ -63,6 +63,12 @@ export default function Turret({ id, position, rotation }: TurretProps) {
     if (targetEffectsRef.current) {
       targetEffectsRef.current.visible = visible;
     }
+    // The lights stay enabled while idle so the shader's point-light count is
+    // constant; only their intensity changes (#217).
+    if (!visible) {
+      if (beamLightRef.current) beamLightRef.current.intensity = 0;
+      if (impactLightRef.current) impactLightRef.current.intensity = 0;
+    }
   };
 
   useFrame((state, delta) => {
@@ -250,23 +256,25 @@ export default function Turret({ id, position, rotation }: TurretProps) {
           <sphereGeometry args={[0.6, 8, 8]} />
           <meshBasicMaterial color={LASER_COLOR} toneMapped={false} transparent opacity={0.9} />
         </mesh>
-        <pointLight
-          ref={beamLightRef}
-          position={[0, 0, 0]}
-          color="#ff4a4a"
-          intensity={5}
-          distance={14}
-          decay={2}
-        />
-        <pointLight
-          ref={impactLightRef}
-          position={[0, 0, 0]}
-          color="#ff7a5f"
-          intensity={7}
-          distance={10}
-          decay={2}
-        />
       </group>
+      {/* Outside the visible-toggled group: enabled at all times, dark when
+          idle, so the point-light count never changes (#217). */}
+      <pointLight
+        ref={beamLightRef}
+        position={[0, 0, 0]}
+        color="#ff4a4a"
+        intensity={0}
+        distance={14}
+        decay={2}
+      />
+      <pointLight
+        ref={impactLightRef}
+        position={[0, 0, 0]}
+        color="#ff7a5f"
+        intensity={0}
+        distance={10}
+        decay={2}
+      />
     </group>
   );
 }

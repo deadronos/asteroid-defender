@@ -71,7 +71,12 @@ const ActiveExplosionEffect = memo(
     );
 
     useEffect(() => {
-      if (!active) return;
+      if (!active) {
+        // The light stays enabled while idle so the shader's point-light count
+        // never changes; brightness alone tells the two states apart (#217).
+        if (blastLightRef.current) blastLightRef.current.intensity = 0;
+        return;
+      }
 
       lifeRef.current = 1.0;
       completedRef.current = false;
@@ -145,25 +150,30 @@ const ActiveExplosionEffect = memo(
     });
 
     return (
-      <group visible={active}>
+      <group>
+        {/* Always mounted and enabled: toggling `visible` changes the number of
+            point lights three.js sees and compiles a new shader variant for
+            each count (#217). Idle slots are dark because intensity is 0. */}
         <pointLight
           ref={blastLightRef}
           position={position}
           color={color}
-          intensity={7}
+          intensity={0}
           distance={18}
           decay={2}
         />
-        {EXPLOSION_FRAGMENT_IDS.map((fragmentId) => (
-          <Particle
-            key={fragmentId}
-            index={fragmentId}
-            startPos={position}
-            color={color}
-            registerParticle={registerParticle}
-            registerMaterial={registerMaterial}
-          />
-        ))}
+        <group visible={active}>
+          {EXPLOSION_FRAGMENT_IDS.map((fragmentId) => (
+            <Particle
+              key={fragmentId}
+              index={fragmentId}
+              startPos={position}
+              color={color}
+              registerParticle={registerParticle}
+              registerMaterial={registerMaterial}
+            />
+          ))}
+        </group>
       </group>
     );
   },
