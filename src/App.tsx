@@ -6,6 +6,7 @@ import GameScene from "./components/GameScene";
 import HUD from "./components/HUD";
 import useGameStore from "./store/gameStore";
 import { markTelemetry } from "./telemetry/runtime";
+import RenderStatsProbe from "./telemetry/RenderStatsProbe";
 import {
   clampVisualProfile,
   degradeVisualProfile,
@@ -54,6 +55,7 @@ function App() {
         gl={{ stencil: false }}
         shadows="percentage"
       >
+        {import.meta.env.DEV && <RenderStatsProbe />}
         <PerformanceMonitor
           onIncline={() =>
             setVisualProfile((current) => {

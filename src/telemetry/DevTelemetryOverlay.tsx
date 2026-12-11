@@ -4,6 +4,7 @@ import { getSpawnStatsSnapshot, subscribeSpawnStats } from "../ecs/spawnStats";
 import { usePoolStore } from "../store/poolStore";
 import type { TelemetryEvent, TelemetryFunctionSummary, TelemetrySnapshot } from "./core";
 import { getDevTelemetryStore } from "./runtime";
+import { getRenderStatsSnapshot, subscribeRenderStats } from "./renderStats";
 import "./DevTelemetryOverlay.css";
 
 const EMPTY_SNAPSHOT: TelemetrySnapshot = {
@@ -88,6 +89,11 @@ export default function DevTelemetryOverlay() {
     getSpawnStatsSnapshot,
   );
   const activeAsteroids = usePoolStore((state) => state.activeAsteroidCount);
+  const renderStats = useSyncExternalStore(
+    subscribeRenderStats,
+    getRenderStatsSnapshot,
+    getRenderStatsSnapshot,
+  );
 
   if (!telemetryStore || !snapshot.overlayVisible) {
     return null;
@@ -118,6 +124,7 @@ export default function DevTelemetryOverlay() {
         <div>Dropped: {snapshot.droppedEvents}</div>
         <div>Capacity: {snapshot.maxEvents}</div>
         <div>Active calls: {snapshot.activeCallCount}</div>
+        <div>Shader programs: {renderStats.programs}</div>
         <div>Rate: {formatCount(snapshot.recentEventRate)}/s</div>
         <div>
           Fill:{" "}
