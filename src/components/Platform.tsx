@@ -8,6 +8,14 @@ import * as THREE from "three";
 import useGameStore from "../store/gameStore";
 import { asteroidQuery } from "../ecs/world";
 import { markBaseHit } from "../game/combat";
+import {
+  PLATFORM_HALF_HEIGHT,
+  PLATFORM_RADIUS,
+  SHIELD_GROUP_OFFSET,
+  SHIELD_RIPPLE_SURFACE_OFFSET,
+  projectToHull,
+  worldToShieldRippleSpace,
+} from "../utils/shieldImpact";
 
 // Pre-allocated scratch colours to avoid per-frame GC pressure
 const _shieldHealthy = new THREE.Color("#7ec8ff");
@@ -32,20 +40,23 @@ function ShieldRipple({ pos }: { pos: [number, number, number] }) {
   const ringRef = useRef<THREE.Mesh>(null);
   const ringMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
   const bornAtRef = useRef<number | null>(null);
-  const shieldRadius = 3.15;
 
-  const [px, py, pz] = pos;
+  // The impact is a world position; put the ring on the hull where it struck
+  // and express it in the shield group's parent space (#197).
   const impactData = useMemo(() => {
-    const dir = new THREE.Vector3(px, py, pz);
-    if (dir.lengthSq() < 1e-4) dir.set(0, 1, 0);
-    dir.normalize();
+    const { point, normal } = projectToHull(pos);
     const quat = new THREE.Quaternion();
-    quat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    quat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...normal));
+    const lifted: [number, number, number] = [
+      point[0] + normal[0] * SHIELD_RIPPLE_SURFACE_OFFSET,
+      point[1] + normal[1] * SHIELD_RIPPLE_SURFACE_OFFSET,
+      point[2] + normal[2] * SHIELD_RIPPLE_SURFACE_OFFSET,
+    ];
     return {
-      impactPoint: dir.multiplyScalar(shieldRadius).toArray() as [number, number, number],
+      impactPoint: worldToShieldRippleSpace(lifted),
       impactRotation: quat,
     };
-  }, [px, py, pz]);
+  }, [pos]);
 
   useFrame((state) => {
     if (!ringRef.current || !ringMaterialRef.current) return;
@@ -136,15 +147,17 @@ export default function Platform({ shieldImpacts }: PlatformProps) {
       collisionGroups={BASE_COLLISION_GROUPS}
       onCollisionEnter={onCollisionEnter}
     >
-      <CylinderCollider args={[1, 12]} />
+      <CylinderCollider args={[PLATFORM_HALF_HEIGHT, PLATFORM_RADIUS]} />
       <group>
         <mesh receiveShadow>
-          <cylinderGeometry args={[12, 12, 2, 16]} />
+          <cylinderGeometry
+            args={[PLATFORM_RADIUS, PLATFORM_RADIUS, PLATFORM_HALF_HEIGHT * 2, 16]}
+          />
           <meshStandardMaterial color="#888c8d" flatShading />
           {/* Outlines overlay for the stylized look */}
           <Edges scale={1} threshold={15} color="black" />
         </mesh>
-        <group position={[0, 1.05, 0]}>
+        <group position={SHIELD_GROUP_OFFSET}>
           <mesh>
             <sphereGeometry args={[3.15, 24, 24]} />
             <meshBasicMaterial
