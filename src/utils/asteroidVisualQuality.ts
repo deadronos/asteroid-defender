@@ -13,6 +13,8 @@ export interface AsteroidVisualProfile {
   showProximityGlow: boolean;
   animateProximityGlow: boolean;
   animateTankRing: boolean;
+  /** Casts into the sun's shadow map. Only the full quality tier pays for it (#174). */
+  showShadows: boolean;
 }
 
 const FULL_PROFILE: AsteroidVisualProfile = {
@@ -27,6 +29,7 @@ const FULL_PROFILE: AsteroidVisualProfile = {
   showProximityGlow: true,
   animateProximityGlow: true,
   animateTankRing: true,
+  showShadows: true,
 };
 
 const OFF_PROFILE: AsteroidVisualProfile = {
@@ -41,6 +44,7 @@ const OFF_PROFILE: AsteroidVisualProfile = {
   showProximityGlow: false,
   animateProximityGlow: false,
   animateTankRing: false,
+  showShadows: false,
 };
 
 /** Load-based degradation thresholds — graceful removal of decorative effects as asteroid count rises */
@@ -87,6 +91,7 @@ export function getAsteroidVisualProfile(
       showProximityGlow: true,
       animateProximityGlow: false,
       animateTankRing: false,
+      showShadows: false,
     };
   }
 

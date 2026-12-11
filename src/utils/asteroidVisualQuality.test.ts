@@ -20,6 +20,7 @@ describe("asteroidVisualQuality", () => {
       showProximityGlow: true,
       animateProximityGlow: true,
       animateTankRing: true,
+      showShadows: true,
     });
   });
 
@@ -36,6 +37,7 @@ describe("asteroidVisualQuality", () => {
       showProximityGlow: true,
       animateProximityGlow: false,
       animateTankRing: false,
+      showShadows: false,
     });
   });
 
@@ -52,6 +54,7 @@ describe("asteroidVisualQuality", () => {
       showProximityGlow: true,
       animateProximityGlow: false,
       animateTankRing: false,
+      showShadows: false,
     });
   });
 
@@ -68,7 +71,19 @@ describe("asteroidVisualQuality", () => {
       showProximityGlow: false,
       animateProximityGlow: false,
       animateTankRing: false,
+      showShadows: false,
     });
+  });
+
+  it("only casts asteroid shadows in the full quality tier (#174)", () => {
+    for (const type of ["swarmer", "tank", "splitter"] as const) {
+      expect(getAsteroidVisualProfile(type, "full").showShadows, type).toBe(true);
+      expect(getAsteroidVisualProfile(type, "reduced").showShadows, type).toBe(false);
+      expect(getAsteroidVisualProfile(type, "off").showShadows, type).toBe(false);
+      // Shadows belong to the quality tier, not the load band: a busy full-tier
+      // scene keeps them.
+      expect(getAsteroidVisualProfile(type, "full", 3).showShadows, type).toBe(true);
+    }
   });
 
   // --- Load tiers ---

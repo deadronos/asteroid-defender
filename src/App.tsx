@@ -52,6 +52,7 @@ function App() {
         camera={{ position: [0, 15, 25], fov: 60 }}
         dpr={effectiveVisualProfile.dpr}
         gl={{ stencil: false }}
+        shadows="percentage"
       >
         <PerformanceMonitor
           onIncline={() =>
