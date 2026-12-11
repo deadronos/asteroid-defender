@@ -5,8 +5,10 @@ import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { bootstrapDevTelemetry, markTelemetry } from "./telemetry/runtime";
 import { getRandomSeed } from "./utils/rng";
+import { bootstrapVisualTestMode, isVisualTestMode } from "./visual/visualTestMode";
 
 bootstrapDevTelemetry();
+bootstrapVisualTestMode();
 
 // Recorded so a surprising run can be replayed with `?seed=<seed>`.
 markTelemetry("rng:seed", { seed: getRandomSeed() });
@@ -89,10 +91,14 @@ console.warn = (...args) => {
 
 markTelemetry("app:render-root");
 
+const tree = (
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
+);
+
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
+  // StrictMode double-mounts in dev, which changes how many times cosmetic
+  // randomness is drawn and makes visual baselines unrepeatable.
+  isVisualTestMode() ? tree : <StrictMode>{tree}</StrictMode>,
 );

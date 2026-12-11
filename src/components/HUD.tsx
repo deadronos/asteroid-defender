@@ -8,6 +8,7 @@ import GameOverOverlay from "./hud/GameOverOverlay";
 import OnboardingDialog from "./hud/OnboardingDialog";
 import CinematicIndicator from "./hud/CinematicIndicator";
 import { useOnboardingState } from "./hud/useOnboardingState";
+import { isVisualTestMode } from "../visual/visualTestMode";
 
 export default function HUD() {
   const gameState = useGameStore((state) => state.gameState);
@@ -31,7 +32,9 @@ export default function HUD() {
       <HUDControls openOnboarding={openOnboarding} />
 
       {gameState === "menu" && <MenuOverlay startGame={startGame} />}
-      {gameState === "paused" && <PauseOverlay resumeGame={resumeGame} restartGame={restartGame} />}
+      {!isVisualTestMode() && gameState === "paused" && (
+        <PauseOverlay resumeGame={resumeGame} restartGame={restartGame} />
+      )}
       {gameState === "gameover" && <GameOverOverlay />}
 
       {isOnboardingOpen && (

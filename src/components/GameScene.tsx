@@ -10,6 +10,8 @@ import { SPAWN_RADIUS } from "../config/arena";
 import { useAsteroidManager } from "./gameScene/useAsteroidManager";
 import AsteroidLayer from "./gameScene/AsteroidLayer";
 import ExplosionLayer from "./gameScene/ExplosionLayer";
+import VisualTestDriver from "../visual/VisualTestDriver";
+import { isVisualTestMode } from "../visual/visualTestMode";
 
 // Lazy-load the cosmetic background so core gameplay geometry renders first.
 const SpaceBackground = lazy(() => import("./SpaceBackground"));
@@ -94,6 +96,7 @@ export default function GameScene({
         <SpaceBackground quality={backgroundEffectsQuality} reducedMotion={reducedMotion} />
       </Suspense>
       <CinematicCamera />
+      {isVisualTestMode() && <VisualTestDriver />}
 
       <group key={sessionId}>
         <AsteroidSpawner />

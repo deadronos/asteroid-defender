@@ -1,9 +1,14 @@
 import { useCallback, useState } from "react";
 import { getSecureItem, setSecureItem } from "../../utils/storage";
+import { isVisualTestMode } from "../../visual/visualTestMode";
 
 const ONBOARDING_STORAGE_KEY = "asteroid-defender:onboarding-seen-v1";
 
 function getInitialOnboardingOpen() {
+  if (isVisualTestMode()) {
+    return false;
+  }
+
   try {
     return getSecureItem(ONBOARDING_STORAGE_KEY) !== "true";
   } catch {
