@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import CinematicCamera from "./CinematicCamera";
 import Platform from "./Platform";
 import Turret from "./Turret";
@@ -11,7 +11,11 @@ import { useAsteroidManager } from "./gameScene/useAsteroidManager";
 import AsteroidLayer from "./gameScene/AsteroidLayer";
 import ExplosionLayer from "./gameScene/ExplosionLayer";
 import VisualTestDriver from "../visual/VisualTestDriver";
-import { isVisualTestMode } from "../visual/visualTestMode";
+import {
+  getVisualTestSceneRevision,
+  isVisualTestMode,
+  subscribeVisualTestScene,
+} from "../visual/visualTestMode";
 
 // Lazy-load the cosmetic background so core gameplay geometry renders first.
 const SpaceBackground = lazy(() => import("./SpaceBackground"));
@@ -67,6 +71,13 @@ export default function GameScene({
   sessionId,
 }: GameSceneProps) {
   const { shieldImpacts, addShieldImpact } = useShieldImpacts();
+  // Visual mode remounts the background once the pose frame is reached, so its
+  // random field is drawn from a freshly seeded stream in one commit.
+  const visualRevision = useSyncExternalStore(
+    subscribeVisualTestScene,
+    getVisualTestSceneRevision,
+    () => 0,
+  );
 
   // useAsteroidManager drives spawn queue draining and active count sync.
   // It does NOT render asteroids — that's AsteroidLayer's job.
@@ -93,7 +104,11 @@ export default function GameScene({
         shadow-camera-far={100}
       />
       <Suspense fallback={null}>
-        <SpaceBackground quality={backgroundEffectsQuality} reducedMotion={reducedMotion} />
+        <SpaceBackground
+          key={`space-background-${visualRevision}`}
+          quality={backgroundEffectsQuality}
+          reducedMotion={reducedMotion}
+        />
       </Suspense>
       <CinematicCamera />
       {isVisualTestMode() && <VisualTestDriver />}

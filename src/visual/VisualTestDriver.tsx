@@ -7,6 +7,8 @@ import {
   beginVisualTestClock,
   createVisualTestAsteroids,
   getVisualTestConfig,
+  isVisualTestSceneMounted,
+  remountVisualTestScene,
   reseedVisualRandom,
 } from "./visualTestMode";
 
@@ -14,13 +16,15 @@ import {
  * Dev-only scene driver for `?visual=1`.
  *
  * Poses the camera for static shots and, once the asteroid pool is mounted,
- * re-seeds the cosmetic PRNG, fills the pool with a fixed field, pauses the run
- * and starts the deterministic clock. Every step happens on one frame, so the
- * captured frame never depends on effect-flush timing.
+ * re-seeds the cosmetic PRNG, remounts the background so its random field is
+ * redrawn from that seed in one deterministic commit, fills the pool with a
+ * fixed field and starts the clock. Every step runs with zero delta, so the
+ * captured frame never depends on load or effect timing.
  */
 export default function VisualTestDriver() {
   const { camera } = useThree();
   const config = getVisualTestConfig();
+  const remountRequested = useRef(false);
   const seeded = useRef(false);
 
   useLayoutEffect(() => {
@@ -45,12 +49,24 @@ export default function VisualTestDriver() {
       return;
     }
 
+    if (!remountRequested.current) {
+      remountRequested.current = true;
+      reseedVisualRandom();
+      remountVisualTestScene();
+      return;
+    }
+
+    // Wait for the remounted background to commit: its mount-time random draws
+    // must come from the fresh seed before anything else consumes it.
+    if (!isVisualTestSceneMounted()) {
+      return;
+    }
+
     seeded.current = true;
-    // Fix the cosmetic stream at a known point before anything else draws
-    // from it, then pose the field and stop the simulation in the same frame.
-    reseedVisualRandom();
     if (config.asteroids > 0) {
       pool.activateAsteroids(createVisualTestAsteroids(config.asteroids));
+      // Pause in the same frame, before the camera can see active combat, so
+      // the camera timeline does not depend on effect flush timing.
       useGameStore.getState().pauseGame();
     }
     beginVisualTestClock();

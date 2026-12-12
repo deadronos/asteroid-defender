@@ -215,63 +215,71 @@ async function main() {
       await waitForServer(baseUrl);
     }
 
-    browser = await chromium.launch({
-      // --gpu runs the installed Chrome on the real GPU; the default keeps the
-      // reproducible software renderer used for the committed baselines.
-      ...(gpu ? { channel: "chrome" } : {}),
-      headless: !headed,
-      args: gpu
-        ? ["--disable-dev-shm-usage"]
-        : [
-            "--use-gl=angle",
-            "--use-angle=swiftshader",
-            "--enable-unsafe-swiftshader",
-            "--disable-dev-shm-usage",
-          ],
-    });
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    const pageErrors = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
-
     const failures = [];
 
     for (const scene of selected) {
-      const outputPath = path.join(outputDir, `${scene.name}.png`);
-      const url = await capture(page, scene, outputPath);
-      console.log(`\n${scene.name}: ${url}`);
+      // A fresh browser process per scene. Shared GPU/shader state made a
+      // scene render differently when it ran after other scenes than alone.
+      browser = await chromium.launch({
+        // --gpu runs the installed Chrome on the real GPU; the default keeps
+        // the reproducible software renderer used for the committed baselines.
+        ...(gpu ? { channel: "chrome" } : {}),
+        headless: !headed,
+        args: gpu
+          ? ["--disable-dev-shm-usage"]
+          : [
+              "--use-gl=angle",
+              "--use-angle=swiftshader",
+              "--enable-unsafe-swiftshader",
+              "--disable-dev-shm-usage",
+            ],
+      });
 
-      if (pageErrors.length > 0) {
-        failures.push(`${scene.name}: page errors: ${pageErrors.join("; ")}`);
-        pageErrors.length = 0;
-        continue;
-      }
+      try {
+        const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+        const page = await context.newPage();
+        const pageErrors = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
 
-      const baselinePath = path.join(baselineDir, `${scene.name}.png`);
-      if (!existsSync(baselinePath)) {
+        const outputPath = path.join(outputDir, `${scene.name}.png`);
+        const url = await capture(page, scene, outputPath);
+        await context.close();
+        console.log(`\n${scene.name}: ${url}`);
+
+        if (pageErrors.length > 0) {
+          failures.push(`${scene.name}: page errors: ${pageErrors.join("; ")}`);
+          continue;
+        }
+
+        const baselinePath = path.join(baselineDir, `${scene.name}.png`);
+        if (!existsSync(baselinePath)) {
+          if (update) {
+            await writeFile(baselinePath, await readFile(outputPath));
+            console.log(`  baseline written: ${path.relative(repoRoot, baselinePath)}`);
+          } else {
+            failures.push(`${scene.name}: no baseline (run with --update to create it)`);
+          }
+          continue;
+        }
+
         if (update) {
           await writeFile(baselinePath, await readFile(outputPath));
-          console.log(`  baseline written: ${path.relative(repoRoot, baselinePath)}`);
-        } else {
-          failures.push(`${scene.name}: no baseline (run with --update to create it)`);
+          console.log(`  baseline updated: ${path.relative(repoRoot, baselinePath)}`);
+          continue;
         }
-        continue;
-      }
 
-      if (update) {
-        await writeFile(baselinePath, await readFile(outputPath));
-        console.log(`  baseline updated: ${path.relative(repoRoot, baselinePath)}`);
-        continue;
-      }
-
-      const result = comparePng(
-        baselinePath,
-        outputPath,
-        path.join(outputDir, `${scene.name}.diff.png`),
-      );
-      console.log(`  ${result.ok ? "PASS" : "FAIL"} ${result.reason}`);
-      if (!result.ok) {
-        failures.push(`${scene.name}: ${result.reason}`);
+        const result = comparePng(
+          baselinePath,
+          outputPath,
+          path.join(outputDir, `${scene.name}.diff.png`),
+        );
+        console.log(`  ${result.ok ? "PASS" : "FAIL"} ${result.reason}`);
+        if (!result.ok) {
+          failures.push(`${scene.name}: ${result.reason}`);
+        }
+      } finally {
+        await browser.close();
+        browser = null;
       }
     }
 

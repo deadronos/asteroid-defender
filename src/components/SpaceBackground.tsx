@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Stars } from "@react-three/drei";
 import type { EffectsQuality } from "../utils/visualQuality";
 import { getBackgroundVisualProfile } from "../utils/backgroundVisualQuality";
 import Nebula from "./background/Nebula";
 import SpaceDust from "./background/SpaceDust";
 import ShootingStars from "./background/ShootingStars";
+import { markVisualTestMounted } from "../visual/visualTestMode";
 
 interface SpaceBackgroundProps {
   quality: EffectsQuality;
@@ -16,6 +17,10 @@ export default function SpaceBackground({ quality, reducedMotion }: SpaceBackgro
     () => getBackgroundVisualProfile(quality, reducedMotion),
     [quality, reducedMotion],
   );
+
+  useEffect(() => {
+    markVisualTestMounted("background");
+  }, []);
 
   return (
     <>

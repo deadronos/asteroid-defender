@@ -52,6 +52,10 @@ const FIXED_EPOCH_MS = 1_700_000_000_000;
 
 let config: VisualTestConfig | null = null;
 let visualClock: { begin: () => void } | null = null;
+let sceneRevision = 0;
+const sceneRevisionListeners = new Set<() => void>();
+const mountedSceneParts = new Set<string>();
+let mountedBackgroundRevision = -1;
 
 function parseCount(params: URLSearchParams, name: string, fallback: number): number {
   const raw = params.get(name);
@@ -117,6 +121,47 @@ export function reseedVisualRandom() {
 /** Lets the driver start the frame budget once the pool is mounted. */
 export function beginVisualTestClock() {
   visualClock?.begin();
+}
+
+/**
+ * Records that a lazily-mounted scene part has committed. Its mount-time
+ * randomness is drawn before the effect runs, so the driver waits for every
+ * part before posing the scene and re-seeding.
+ */
+export function markVisualTestMounted(part: string) {
+  mountedSceneParts.add(part);
+  if (part === "background") {
+    mountedBackgroundRevision = sceneRevision;
+  }
+}
+
+export function isVisualTestSceneMounted(): boolean {
+  return (
+    mountedBackgroundRevision === sceneRevision &&
+    (config?.quality === "off" || mountedSceneParts.has("post-effects"))
+  );
+}
+
+/**
+ * Revision counter used to remount the background at the pose frame. The
+ * remount re-draws its random field from the freshly seeded stream in a single
+ * deterministic commit, instead of depending on when the lazy chunk first
+ * resolved.
+ */
+export function getVisualTestSceneRevision(): number {
+  return sceneRevision;
+}
+
+export function subscribeVisualTestScene(listener: () => void): () => void {
+  sceneRevisionListeners.add(listener);
+  return () => sceneRevisionListeners.delete(listener);
+}
+
+export function remountVisualTestScene() {
+  sceneRevision += 1;
+  for (const listener of sceneRevisionListeners) {
+    listener();
+  }
 }
 
 /**
