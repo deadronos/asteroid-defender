@@ -613,3 +613,61 @@ describe("combat rules at the scene seam", () => {
     expect(impacts).toHaveLength(1);
   }, 20000);
 });
+
+describe("wave stat scaling at the scene seam", () => {
+  it("applies statScale to ECS health, body speed and base-hit damage", async () => {
+    const renderer = await mountLayer();
+    useGameStore.setState({ health: 100, maxHealth: 100 });
+
+    act(() => {
+      usePoolStore
+        .getState()
+        .activateAsteroids([{ pos: [20, 0, 0], type: "tank", statScale: 1.5 }]);
+    });
+    await advance(renderer, 2);
+
+    const entity = asteroidQuery.entities[0];
+    // Tank base health is 350.
+    expect(entity.health).toBe(350 * 1.5);
+
+    // Tank base speed is 3; the velocity vector points at the origin.
+    const body = enabledBodies()[0];
+    expect(Math.hypot(...body.velocity)).toBeCloseTo(3 * 1.5, 5);
+
+    // Tank base damage is 30: a base hit must take 45, not 30.
+    expect(markBaseHit(asteroidQuery.entities, entity.id)).toBe(true);
+    for (let frame = 0; frame < 3; frame++) await advance(renderer, 1);
+
+    expect(useGameStore.getState().health).toBe(100 - 30 * 1.5);
+    expect(useGameStore.getState().asteroidsDestroyed).toBe(0);
+  }, 20000);
+
+  it("splitter fragments inherit the parent's wave stat scale", async () => {
+    const renderer = await mountLayer();
+
+    act(() => {
+      usePoolStore
+        .getState()
+        .activateAsteroids([{ pos: [10, 0, 0], type: "splitter", statScale: 1.5 }]);
+    });
+    await advance(renderer, 2);
+    const splitter = asteroidQuery.entities[0];
+    expect(splitter.health).toBe(100 * 1.5);
+
+    splitter.health = 0;
+    await advance(renderer, 1);
+    expect(liveIds()).toEqual([]);
+
+    const fragments = drainAsteroidSpawns();
+    expect(fragments).toHaveLength(2);
+    expect(fragments.map((f) => f.statScale)).toEqual([1.5, 1.5]);
+
+    act(() => {
+      usePoolStore.getState().activateAsteroids(fragments);
+    });
+    await advance(renderer, 2);
+
+    // Swarmer base health 40 × fragment health scale 1 × parent wave scale 1.5.
+    expect(asteroidQuery.entities.map((entity) => entity.health)).toEqual([60, 60]);
+  }, 20000);
+});

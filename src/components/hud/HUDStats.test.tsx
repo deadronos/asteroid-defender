@@ -52,6 +52,22 @@ describe("HUDStats", () => {
     );
   });
 
+  it("shows the current wave without a breather countdown", () => {
+    useGameStore.setState({ wave: 4, waveBreatherRemaining: 0 });
+    render(<HUDStats />);
+
+    expect(screen.getByText("Wave:").parentElement?.textContent).toBe("Wave: 4");
+  });
+
+  it("shows the breather countdown between waves", () => {
+    useGameStore.setState({ wave: 4, waveBreatherRemaining: 3 });
+    render(<HUDStats />);
+
+    expect(screen.getByText("Wave:").parentElement?.textContent).toBe(
+      "Wave: 4 · cleared, next in 3s",
+    );
+  });
+
   it("names the current game state", () => {
     useGameStore.setState({ gameState: "playing" });
     render(<HUDStats />);

@@ -41,7 +41,8 @@ describe("shouldEnqueueAmbient", () => {
 });
 
 describe("pickAsteroidType", () => {
-  const rolls = (count: number) => Array.from({ length: count }, pickAsteroidType);
+  const rolls = (count: number, wave = 1) =>
+    Array.from({ length: count }, () => pickAsteroidType(wave));
 
   it("repeats the same class sequence from the same seed", () => {
     seedRandom(7);
@@ -59,5 +60,27 @@ describe("pickAsteroidType", () => {
     expect(share("swarmer")).toBeCloseTo(0.5, 1);
     expect(share("tank")).toBeCloseTo(0.25, 1);
     expect(share("splitter")).toBeCloseTo(0.25, 1);
+  });
+
+  it("shifts the mix towards tanks and splitters on later waves", () => {
+    const share = (types: string[], type: string) =>
+      types.filter((t) => t === type).length / types.length;
+
+    seedRandom(3);
+    const early = rolls(4000, 1);
+    seedRandom(3);
+    const late = rolls(4000, 12);
+
+    expect(share(late, "swarmer")).toBeLessThan(share(early, "swarmer"));
+    expect(share(late, "tank")).toBeGreaterThan(share(early, "tank"));
+    expect(share(late, "splitter")).toBeGreaterThan(share(early, "splitter"));
+  });
+
+  it("stays reproducible at any wave for a given seed", () => {
+    seedRandom(7);
+    const first = rolls(100, 9);
+    seedRandom(7);
+
+    expect(rolls(100, 9)).toEqual(first);
   });
 });

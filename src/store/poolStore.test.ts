@@ -61,6 +61,55 @@ describe("poolStore: activateAsteroids", () => {
     expect(reused.healthScale).toBeUndefined();
   });
 
+  it("carries the wave stat scale onto the slot (fast path) and clears it on deactivate", () => {
+    const store = usePoolStore.getState();
+
+    store.activateAsteroids([{ pos: [1, 0, 0], type: "tank", statScale: 1.5 }]);
+    const active = usePoolStore.getState().asteroids.find((a) => a.active)!;
+    expect(active.statScale).toBe(1.5);
+
+    usePoolStore.getState().deactivateAsteroid(active.id);
+    const freed = usePoolStore.getState().asteroids.find((a) => a.id === active.id)!;
+    expect(freed.active).toBe(false);
+    expect(freed.statScale).toBeUndefined();
+  });
+
+  it("carries the wave stat scale onto the slot (slow path)", () => {
+    // Force the free-list rebuild path.
+    usePoolStore.setState({ asteroidFreeList: [] });
+
+    usePoolStore
+      .getState()
+      .activateAsteroids([{ pos: [2, 0, 0], type: "splitter", statScale: 1.5 }]);
+
+    const active = usePoolStore.getState().asteroids.find((a) => a.active)!;
+    expect(active.statScale).toBe(1.5);
+  });
+
+  it("does not leak the wave stat scale into a reused slot", () => {
+    const store = usePoolStore.getState();
+
+    store.activateAsteroids([{ pos: [1, 0, 0], type: "tank", statScale: 1.5 }]);
+    const active = usePoolStore.getState().asteroids.find((a) => a.active)!;
+    usePoolStore.getState().deactivateAsteroid(active.id);
+
+    // The free list is LIFO, so this reuses the slot that carried the scale.
+    store.activateAsteroids([{ pos: [2, 0, 0], type: "tank" }]);
+
+    const reused = usePoolStore.getState().asteroids.find((a) => a.id === active.id)!;
+    expect(reused.active).toBe(true);
+    expect(reused.statScale).toBeUndefined();
+  });
+
+  it("drops the wave stat scale on resetPools", () => {
+    usePoolStore.getState().activateAsteroids([{ pos: [1, 0, 0], type: "tank", statScale: 1.5 }]);
+    expect(usePoolStore.getState().asteroids.some((a) => a.statScale === 1.5)).toBe(true);
+
+    usePoolStore.getState().resetPools(60);
+
+    expect(usePoolStore.getState().asteroids.every((a) => a.statScale === undefined)).toBe(true);
+  });
+
   it("warns and drops excess spawns when the pool is full", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const store = usePoolStore.getState();

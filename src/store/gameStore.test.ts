@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import useGameStore from "./gameStore";
+import { WAVE_BREATHER_SECONDS, WAVE_CLEAR_HEALTH_BONUS } from "../config/waves";
+import { quotaForWave } from "../game/waves";
 
 const initialState = useGameStore.getInitialState();
 
@@ -215,5 +217,99 @@ describe("gameStore cinematic indicator", () => {
 
     useGameStore.getState().setReducedMotionFromMedia(true);
     expect(useGameStore.getState().reducedMotion).toBe(false);
+  });
+});
+
+describe("gameStore wave state", () => {
+  it("starts a run on wave 1 with a full quota and no breather", () => {
+    useGameStore.getState().startGame();
+    const state = useGameStore.getState();
+
+    expect(state.wave).toBe(1);
+    expect(state.waveSpawned).toBe(0);
+    expect(state.waveQuota).toBe(quotaForWave(1));
+    expect(state.waveBreatherRemaining).toBe(0);
+  });
+
+  it("tracks spawn progress within the wave and stops at the quota", () => {
+    useGameStore.getState().startGame();
+    useGameStore.getState().recordWaveSpawn();
+    expect(useGameStore.getState().waveSpawned).toBe(1);
+
+    useGameStore.setState({ waveSpawned: useGameStore.getState().waveQuota });
+    useGameStore.getState().recordWaveSpawn();
+    expect(useGameStore.getState().waveSpawned).toBe(useGameStore.getState().waveQuota);
+  });
+
+  it("completes a wave on quota with a breather and a health bonus", () => {
+    useGameStore.getState().startGame();
+    useGameStore.setState({ health: 20, waveSpawned: useGameStore.getState().waveQuota });
+    useGameStore.getState().completeWave();
+
+    const state = useGameStore.getState();
+    expect(state.waveBreatherRemaining).toBe(WAVE_BREATHER_SECONDS);
+    expect(state.health).toBe(20 + WAVE_CLEAR_HEALTH_BONUS);
+  });
+
+  it("caps the wave-clear bonus at max health", () => {
+    useGameStore.getState().startGame();
+    useGameStore.setState({
+      health: useGameStore.getState().maxHealth - 1,
+      waveSpawned: useGameStore.getState().waveQuota,
+    });
+    useGameStore.getState().completeWave();
+
+    expect(useGameStore.getState().health).toBe(useGameStore.getState().maxHealth);
+  });
+
+  it("does not complete a wave before its quota has spawned", () => {
+    useGameStore.getState().startGame();
+    useGameStore.getState().completeWave();
+
+    expect(useGameStore.getState().waveBreatherRemaining).toBe(0);
+  });
+
+  it("does not apply the completion bonus twice", () => {
+    useGameStore.getState().startGame();
+    useGameStore.setState({ health: 50, waveSpawned: useGameStore.getState().waveQuota });
+    useGameStore.getState().completeWave();
+    useGameStore.getState().completeWave();
+
+    expect(useGameStore.getState().health).toBe(50 + WAVE_CLEAR_HEALTH_BONUS);
+  });
+
+  it("counts the breather down and begins the next wave", () => {
+    useGameStore.getState().startGame();
+    useGameStore.setState({ waveSpawned: useGameStore.getState().waveQuota });
+    useGameStore.getState().completeWave();
+    useGameStore.getState().setWaveBreatherRemaining(2);
+    expect(useGameStore.getState().waveBreatherRemaining).toBe(2);
+
+    useGameStore.getState().setWaveBreatherRemaining(0);
+    useGameStore.getState().beginNextWave();
+
+    const state = useGameStore.getState();
+    expect(state.wave).toBe(2);
+    expect(state.waveSpawned).toBe(0);
+    expect(state.waveQuota).toBe(quotaForWave(2));
+    expect(state.waveBreatherRemaining).toBe(0);
+  });
+
+  it("never stores a negative breather", () => {
+    useGameStore.getState().setWaveBreatherRemaining(-1);
+    expect(useGameStore.getState().waveBreatherRemaining).toBe(0);
+  });
+
+  it("resets wave progress on restart", () => {
+    useGameStore.getState().startGame();
+    useGameStore.setState({ wave: 7, waveSpawned: 3, waveBreatherRemaining: 2 });
+
+    useGameStore.getState().restartGame();
+
+    const state = useGameStore.getState();
+    expect(state.wave).toBe(1);
+    expect(state.waveSpawned).toBe(0);
+    expect(state.waveQuota).toBe(quotaForWave(1));
+    expect(state.waveBreatherRemaining).toBe(0);
   });
 });

@@ -6,6 +6,7 @@ import {
   drainAsteroidSpawns,
   enqueueAsteroidFragment,
   enqueueAsteroidSpawn,
+  pendingSpawnCount,
   type SpawnData,
 } from "./asteroidSpawnQueue";
 import { getSpawnStatsSnapshot, resetSpawnStats } from "./spawnStats";
@@ -104,6 +105,23 @@ describe("asteroidSpawnQueue: safety valve and telemetry", () => {
     expect(getSpawnStatsSnapshot().overflowDrops).toBe(excess);
   });
 
+  it("reports whether a spawn was queued or dropped by the safety valve", () => {
+    for (let i = 0; i < MAX_PENDING_SPAWNS; i++) {
+      expect(enqueueAsteroidSpawn({ id: String(i), pos: [0, 0, 0], type: "swarmer" })).toBe(true);
+    }
+
+    expect(enqueueAsteroidSpawn({ id: "overflow", pos: [0, 0, 0], type: "swarmer" })).toBe(false);
+  });
+
+  it("exposes the pending spawn count for wave completion checks", () => {
+    expect(pendingSpawnCount()).toBe(0);
+    enqueueAsteroidSpawn({ id: "1", pos: [0, 0, 0], type: "swarmer" });
+    expect(pendingSpawnCount()).toBe(1);
+
+    drainAsteroidSpawns(1);
+    expect(pendingSpawnCount()).toBe(0);
+  });
+
   it("reports ambient and fragment enqueues separately", () => {
     enqueueAsteroidSpawn({ id: "a", pos: [0, 0, 0], type: "tank" });
     enqueueAsteroidFragment([0, 0, 0], "splitter");
@@ -145,6 +163,14 @@ describe("enqueueAsteroidFragment", () => {
     enqueueAsteroidFragment([0, 0, 0], "splitter");
     const drained = drainAsteroidSpawns();
     expect(drained[0].id).not.toBe(drained[1].id);
+  });
+
+  it("carries the parent wave stat scale onto fragments", () => {
+    enqueueAsteroidFragment([0, 0, 0], "splitter", 1.5);
+
+    const drained = drainAsteroidSpawns();
+    expect(drained.map((s) => s.statScale)).toEqual([1.5, 1.5]);
+    expect(drained.map((s) => s.healthScale)).toEqual([1, 1]);
   });
 
   it("appends to existing queued spawns in order", () => {

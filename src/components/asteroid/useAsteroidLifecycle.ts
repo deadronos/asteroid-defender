@@ -26,6 +26,8 @@ interface AsteroidLifecycleParams {
   cfg: AsteroidConfig;
   /** Multiplier on `cfg.health` for this activation (fragment composition). */
   healthScale?: number;
+  /** Wave multiplier on health, speed and damage for this activation. */
+  statScale?: number;
   bodyRef: RefObject<RapierRigidBody | null>;
   materialRef: RefObject<THREE.MeshStandardMaterial | null>;
   frameState: RefObject<AsteroidFrameState>;
@@ -38,6 +40,7 @@ export function useAsteroidLifecycle({
   active,
   cfg,
   healthScale,
+  statScale,
   bodyRef,
   materialRef,
   frameState,
@@ -46,17 +49,18 @@ export function useAsteroidLifecycle({
 
   useEffect(() => {
     if (active) {
+      const waveScale = statScale ?? 1;
       const entity = ECS.add({
         id,
         isAsteroid: true,
         position: new THREE.Vector3(...startPos),
-        health: cfg.health * (healthScale ?? 1),
+        health: cfg.health * (healthScale ?? 1) * waveScale,
         asteroidType: type,
       });
       entityRef.current = entity;
 
       // Re-teleport and reset velocity when pulled from pool
-      activateAsteroidBody(bodyRef.current, startPos, cfg.speed);
+      activateAsteroidBody(bodyRef.current, startPos, cfg.speed * waveScale);
       frameState.current.lastHealthChangedAt = entityRef.current?.healthChangedAt ?? 0;
       frameState.current.flashTimer = 0;
       frameState.current.isFirstActiveFrame = true;
@@ -66,7 +70,7 @@ export function useAsteroidLifecycle({
         (bodyRef.current.userData as AsteroidUserData) = {
           asteroidId: id,
           asteroidType: type,
-          asteroidDamage: cfg.damage,
+          asteroidDamage: cfg.damage * waveScale,
         };
       }
     } else {
@@ -93,7 +97,7 @@ export function useAsteroidLifecycle({
     };
     // Only re-trigger pooling setup when `active` alters, not when positions rapidly shift upstream.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, id, type, cfg.health, healthScale]);
+  }, [active, id, type, cfg.health, healthScale, statScale]);
 
   return entityRef;
 }
