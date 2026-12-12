@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import useGameStore from "../../store/gameStore";
 import { toolbarButtonBase } from "./hudStyles";
 import Tooltip from "../ui/Tooltip";
+import { useAudioStore } from "../../audio/audioStore";
 import "./HUDControls.css";
 
 interface HUDControlsProps {
@@ -139,6 +140,32 @@ const HelpButton = memo(function HelpButton({ openOnboarding }: { openOnboarding
   );
 });
 
+const MuteButton = memo(function MuteButton({
+  muted,
+  toggleMuted,
+}: {
+  muted: boolean;
+  toggleMuted: () => void;
+}) {
+  return (
+    <Tooltip content={<span>{muted ? "Unmute" : "Mute"} all audio</span>}>
+      <button
+        onClick={toggleMuted}
+        aria-label={muted ? "Unmute audio" : "Mute audio"}
+        aria-pressed={muted}
+        style={{
+          ...toolbarButtonBase,
+          color: muted ? "rgba(255,255,255,0.45)" : "#dbeafe",
+          borderColor: muted ? "rgba(255,255,255,0.15)" : "rgba(126,200,255,0.45)",
+        }}
+        className="hud-button-mute"
+      >
+        {muted ? "🔇 Muted" : "🔊 Sound"}
+      </button>
+    </Tooltip>
+  );
+});
+
 /** Top-right toolbar: pause/resume, camera toggle, reduced motion, help dialog. */
 function HUDControls({ openOnboarding }: HUDControlsProps) {
   const {
@@ -163,6 +190,9 @@ function HUDControls({ openOnboarding }: HUDControlsProps) {
     })),
   );
 
+  const muted = useAudioStore((state) => state.muted);
+  const toggleMuted = useAudioStore((state) => state.toggleMuted);
+
   return (
     <div
       style={{
@@ -178,6 +208,7 @@ function HUDControls({ openOnboarding }: HUDControlsProps) {
       }}
     >
       <PauseButton gameState={gameState} togglePause={togglePause} />
+      <MuteButton muted={muted} toggleMuted={toggleMuted} />
       <CameraModeButton cameraMode={cameraMode} toggleCameraMode={toggleCameraMode} />
       <MotionButton reducedMotion={reducedMotion} toggleReducedMotion={toggleReducedMotion} />
       <IndicatorButton
