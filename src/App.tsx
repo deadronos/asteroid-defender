@@ -15,6 +15,7 @@ import {
   improveVisualProfile,
 } from "./utils/visualQuality";
 import { reducedMotionMediaQuery } from "./utils/reducedMotion";
+import { getVisualTestProfile } from "./visual/visualTestMode";
 import "./index.css";
 
 // Lazy-load the postprocessing pass so the heavy `postprocessing` +
@@ -29,8 +30,13 @@ function App() {
   const sessionId = useGameStore((state) => state.sessionId);
   const reducedMotion = useGameStore((state) => state.reducedMotion);
   const setReducedMotionFromMedia = useGameStore((state) => state.setReducedMotionFromMedia);
-  const [visualProfile, setVisualProfile] = useState(() => getInitialVisualProfile(reducedMotion));
-  const effectiveVisualProfile = clampVisualProfile(visualProfile, reducedMotion);
+  // `?visual=1` pins a quality tier so a baseline never depends on frame times.
+  const visualTestProfile = getVisualTestProfile(reducedMotion);
+  const [visualProfile, setVisualProfile] = useState(
+    () => visualTestProfile ?? getInitialVisualProfile(reducedMotion),
+  );
+  const effectiveVisualProfile =
+    visualTestProfile ?? clampVisualProfile(visualProfile, reducedMotion);
 
   useEffect(() => {
     const mediaQuery = reducedMotionMediaQuery();

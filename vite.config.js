@@ -33,6 +33,14 @@ export default defineConfig({
         },
       },
       {
+        // Node script whose `page.evaluate` callbacks run in the browser.
+        files: ["tools/visual/**/*.mjs"],
+        env: {
+          node: true,
+          browser: true,
+        },
+      },
+      {
         files: ["**/*.{js,mjs,cjs,jsx}"],
         rules: {
           "constructor-super": "error",

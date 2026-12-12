@@ -22,6 +22,9 @@ const EXCLUDED_PATTERNS = [
   // Snapshot readers run during render; recording them invalidates the telemetry
   // snapshot and re-renders forever (see #185).
   /\/src\/ecs\/spawnStats\./,
+  // The visual harness swaps `performance.now`, `Date.now` and `Math.random`,
+  // so tracing it would recurse through the telemetry clock.
+  /\/src\/visual\//,
   /\/src\/vite-env\.d\.ts$/,
 ];
 

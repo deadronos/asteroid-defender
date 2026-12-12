@@ -1,10 +1,11 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { EffectComposer, Bloom, DepthOfField } from "@react-three/postprocessing";
 import { DepthOfFieldEffect } from "postprocessing";
 import { MathUtils } from "three";
 import useGameStore from "../store/gameStore";
 import type { EffectsQuality } from "../utils/visualQuality";
+import { markVisualTestMounted } from "../visual/visualTestMode";
 
 const DOF_FOCAL_LENGTH = 0.025;
 const DOF_BOKEH_SCALE = 3;
@@ -45,6 +46,10 @@ interface PostEffectsProps {
 }
 
 export default function PostEffects({ quality }: PostEffectsProps) {
+  useEffect(() => {
+    markVisualTestMounted("post-effects");
+  }, []);
+
   if (quality === "off") {
     return null;
   }

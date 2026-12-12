@@ -12,6 +12,10 @@ interface ImportMeta {
 
 declare global {
   interface Window {
+    /** Set by `?visual=1`: starts the deterministic frame clock. */
+    __VISUAL_START__?: () => void;
+    /** True once the deterministic frame budget is spent and the scene is frozen. */
+    __VISUAL_READY__?: boolean;
     __DEV_TELEMETRY__?: {
       getSnapshot: () => TelemetrySnapshot;
       exportJson: () => string;
