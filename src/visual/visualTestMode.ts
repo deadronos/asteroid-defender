@@ -3,17 +3,24 @@
  *
  * The Playwright harness in `tools/visual/visualBaseline.mjs` needs the same
  * pixels twice, but the scene animates on a wall clock, physics runs on frame
- * deltas, and the background draws from `Math.random()`. This module seeds the
- * background randomness here, and `VisualTestDriver` pins the render-loop clock
- * to a fixed 60 Hz step. The clock only starts when the harness calls
- * `window.__VISUAL_START__` (after lazy chunks and fonts have loaded) and holds
- * still after `frames` frames, so the screenshot always sees the same frame.
+ * deltas, and the background draws from `Math.random()`. This module replaces
+ * those three sources with deterministic ones:
+ *
+ * - `Math.random` becomes a seeded PRNG (background stars, dust, streaks).
+ * - `performance.now` and `Date.now` are driven by a fixed 60 Hz clock.
+ * - `setTimeout` runs off that clock too, so HUD and telemetry timers fire on
+ *   the same frame every run.
+ *
+ * The clock stands still until the harness calls `window.__VISUAL_START__` and
+ * `VisualTestDriver` asks it to begin (after the pool is mounted), so lazy
+ * chunks and effect timing cannot consume the frame budget. It then freezes
+ * after `frames` frames, so the screenshot always sees the same state.
  *
  * Params: `visual=1&scene=menu|playing&quality=full|reduced|off&camera=static|
  * cinematic&asteroids=<n>&frames=<n>&seed=<n>`.
  *
- * This file is only imported by dev-only entry points; production builds never
- * activate the mode because `import.meta.env.DEV` is false.
+ * The mode is inert in production: `import.meta.env.DEV` is false, so
+ * `bootstrapVisualTestMode` returns before touching anything.
  */
 
 import { markTelemetry, getDevTelemetryStore } from "../telemetry/runtime";
@@ -40,8 +47,11 @@ export interface VisualTestConfig {
 const DEFAULT_SEED = 177;
 const DEFAULT_FRAMES = 120;
 const ASTEROID_TYPES: AsteroidType[] = ["swarmer", "tank", "splitter"];
+const FRAME_MS = 1000 / 60;
+const FIXED_EPOCH_MS = 1_700_000_000_000;
 
 let config: VisualTestConfig | null = null;
+let visualClock: { begin: () => void } | null = null;
 
 function parseCount(params: URLSearchParams, name: string, fallback: number): number {
   const raw = params.get(name);
@@ -75,11 +85,10 @@ export function parseVisualTestConfig(search: string): VisualTestConfig | null {
   };
 }
 
-function installSeededRandom(seed: number) {
-  // Mulberry32, matching `utils/rng.ts`. Kept local so the visual mode never
-  // touches the gameplay RNG sequence the run is replaying.
+/** Mulberry32, the same generator as `utils/rng.ts`. */
+export function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0;
-  Math.random = () => {
+  return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -88,44 +97,143 @@ function installSeededRandom(seed: number) {
   };
 }
 
-const FRAME_MS = 1000 / 60;
-const FIXED_EPOCH_MS = 1_700_000_000_000;
+function installSeededRandom(seed: number) {
+  // Only the cosmetic `Math.random` stream is replaced here. Gameplay draws
+  // from `utils/rng.ts`, which `applyStoreState` seeds separately.
+  Math.random = createSeededRandom(seed);
+}
 
 /**
- * Freezes time once `frames` frames have run. Until the harness calls
- * `window.__VISUAL_START__` time stands still, so lazy chunks can load without
- * consuming the frame budget.
+ * Re-seeds the cosmetic stream at a fixed point in the run. Called by the
+ * driver right before it spawns the fixed asteroid field, so later draws are
+ * independent of how component mounting interleaved earlier.
  */
-function installDeterministicClock(frames: number, win: Window) {
+export function reseedVisualRandom() {
+  if (config) {
+    installSeededRandom(config.seed);
+  }
+}
+
+/** Lets the driver start the frame budget once the pool is mounted. */
+export function beginVisualTestClock() {
+  visualClock?.begin();
+}
+
+/**
+ * Installs virtual time. One browser frame advances the clock once (all rAF
+ * callbacks of a tick share a timestamp), `setTimeout` runs off the same
+ * clock, and nothing advances until both `__VISUAL_START__` and
+ * `beginVisualTestClock` have been called.
+ */
+export function installDeterministicClock(frames: number, win: Window) {
   let now = 0;
   let frame = 0;
+  let lastTimestamp = -1;
+  let allowed = false;
+  let beginRequested = false;
   let running = false;
+
   const realRequestAnimationFrame = win.requestAnimationFrame.bind(win);
+  const timers = new Map<number, { due: number; callback: () => void }>();
+  let nextTimerId = 1;
+
+  const runDueTimers = () => {
+    // Callbacks can schedule more timers, so drain until nothing is due.
+    for (;;) {
+      let dueId: number | null = null;
+      let dueAt = Number.POSITIVE_INFINITY;
+      for (const [id, timer] of timers) {
+        if (timer.due <= now && timer.due < dueAt) {
+          dueAt = timer.due;
+          dueId = id;
+        }
+      }
+
+      if (dueId === null) {
+        return;
+      }
+
+      const timer = timers.get(dueId)!;
+      timers.delete(dueId);
+      timer.callback();
+    }
+  };
 
   win.performance.now = () => now;
   Date.now = () => FIXED_EPOCH_MS + now;
+  const realSetTimeout = win.setTimeout.bind(win);
+  const realClearTimeout = win.clearTimeout.bind(win);
+  win.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+    // Before the clock runs, app bootstrap (Rapier init, React) still needs
+    // real timers. Once running, timers move with the frame budget so HUD and
+    // telemetry updates land on the same frame every run.
+    if (!running) {
+      return realSetTimeout(handler, timeout, ...args);
+    }
+
+    const id = nextTimerId++;
+    timers.set(id, {
+      due: now + Math.max(0, Number(timeout ?? 0)),
+      callback: () => {
+        if (typeof handler === "function") {
+          (handler as (...timerArgs: unknown[]) => void)(...args);
+        }
+      },
+    });
+    return id;
+  }) as typeof window.setTimeout;
+  win.clearTimeout = ((id?: number) => {
+    if (id === undefined) {
+      return;
+    }
+
+    if (!timers.delete(id)) {
+      realClearTimeout(id);
+    }
+  }) as typeof window.clearTimeout;
+
   win.__VISUAL_READY__ = false;
   win.__VISUAL_START__ = () => {
-    running = true;
+    allowed = true;
+  };
+  visualClock = {
+    begin: () => {
+      beginRequested = true;
+    },
   };
 
-  win.requestAnimationFrame = (callback: FrameRequestCallback): number => {
-    if (frame >= frames) {
-      return 0;
-    }
+  win.requestAnimationFrame = (callback: FrameRequestCallback): number =>
+    realRequestAnimationFrame((timestamp) => {
+      // Several consumers can schedule a frame. The browser timestamp is
+      // shared by all callbacks of one tick, so time advances only once.
+      if (timestamp !== lastTimestamp) {
+        lastTimestamp = timestamp;
+        if (allowed && beginRequested && frame < frames) {
+          running = true;
+          frame += 1;
+          now += FRAME_MS;
+          runDueTimers();
+        }
+      }
 
-    if (running) {
-      frame += 1;
-      now += FRAME_MS;
-    }
-
-    return realRequestAnimationFrame(() => {
       callback(now);
+
       if (running && frame >= frames) {
         win.__VISUAL_READY__ = true;
       }
     });
-  };
+}
+
+/**
+ * Pins the DOM too: HUD pulses and transitions are wall-clock animations and
+ * would otherwise be caught at a different phase on each screenshot.
+ */
+function disableCssMotion(win: Window) {
+  const style = win.document.createElement("style");
+  style.dataset.visualTest = "true";
+  style.textContent =
+    "*, *::before, *::after { animation: none !important; transition: none !important; }";
+  win.document.head.appendChild(style);
 }
 
 function applyStoreState(next: VisualTestConfig) {
@@ -147,7 +255,7 @@ function applyStoreState(next: VisualTestConfig) {
 }
 
 /**
- * Reads the URL, seeds the store and installs the deterministic clock.
+ * Reads the URL, installs virtual time and seeds the store.
  * Call after `bootstrapDevTelemetry` and before rendering the app.
  */
 export function bootstrapVisualTestMode(): VisualTestConfig | null {
@@ -161,9 +269,12 @@ export function bootstrapVisualTestMode(): VisualTestConfig | null {
   }
 
   config = parsed;
-  applyStoreState(parsed);
+  // Install the clock and PRNG first: `startGame` below stamps `runStartedAt`
+  // and telemetry from `Date.now`/`performance.now`.
   installSeededRandom(parsed.seed);
   installDeterministicClock(parsed.frames, window);
+  applyStoreState(parsed);
+  disableCssMotion(window);
   // The telemetry overlay is a fixed dev panel; it would sit in every shot.
   getDevTelemetryStore()?.setOverlayVisible(false);
   markTelemetry("visual-test:bootstrap", {

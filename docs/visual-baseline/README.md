@@ -50,17 +50,23 @@ Defined in `tools/visual/visualBaseline.mjs`:
 
 The scenes run with `?visual=1` (see `src/visual/visualTestMode.ts`). That mode:
 
-- seeds the background's `Math.random` and the gameplay RNG with `seed`;
+- seeds the background's `Math.random` and the gameplay RNG with `seed`, and
+  re-seeds the cosmetic stream right before the fixed asteroid field is posed;
 - pins the quality tier, so `PerformanceMonitor` cannot change it mid-run;
 - pins the camera and spawns a fixed asteroid field through the normal pool;
-- pauses the run once the field is active;
+- pauses the run in the same frame the field is activated;
 - renders without `StrictMode`, whose dev double-mounting changes how many times
   cosmetic randomness is drawn;
-- hides the dev telemetry overlay and onboarding dialog.
+- replaces `performance.now`, `Date.now` and (once running) `setTimeout` with a
+  fixed 60 Hz clock, so animations, physics and timers all stop on the same frame;
+- disables CSS animations and transitions;
+- hides the dev telemetry overlay, onboarding dialog and pause overlay.
 
-`window.__VISUAL_START__()` is called by the harness after the page is idle, and
-`window.__VISUAL_READY__` flips once a fixed 60 Hz frame budget has run. The
-frame budget lives in the scene's `frames` query parameter.
+`window.__VISUAL_START__()` is called by the harness after the page is idle, but
+the clock only starts when `VisualTestDriver` asks it to, after the asteroid pool
+has mounted. That makes the captured frame independent of effect-flush timing.
+`window.__VISUAL_READY__` then flips once the fixed frame budget has run. The
+budget lives in the scene's `frames` query parameter.
 
 Full URL parameters: `visual=1`, `scene=menu|playing`,
 `quality=full|reduced|off`, `camera=static|cinematic`,

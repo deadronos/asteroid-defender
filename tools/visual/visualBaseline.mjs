@@ -54,15 +54,15 @@ const only = onlyArg?.slice("--only=".length);
 const scenes = [
   {
     name: "menu",
-    query: "scene=menu&quality=full&camera=static&frames=60",
+    query: "scene=menu&quality=full&camera=static&frames=30",
   },
   {
     name: "playing-reduced-static",
-    query: "scene=playing&quality=reduced&camera=static&asteroids=20&frames=150",
+    query: "scene=playing&quality=reduced&camera=static&asteroids=20&frames=40",
   },
   {
     name: "playing-full-orbit",
-    query: "scene=playing&quality=full&camera=cinematic&asteroids=20&frames=300",
+    query: "scene=playing&quality=full&camera=cinematic&asteroids=20&frames=180",
   },
 ];
 
@@ -155,10 +155,9 @@ async function capture(page, scene, outputPath) {
   await page.waitForSelector("canvas");
   await page.evaluate(() => window.__VISUAL_START__());
   await page.waitForFunction(() => window.__VISUAL_READY__ === true, null, {
-    timeout: 240_000,
+    timeout: 600_000,
   });
-  // Let any post-freeze DOM update (HUD badge, overlay) settle.
-  await page.waitForTimeout(150);
+  // CSS motion is disabled in visual mode, so the page is already static.
   await page.screenshot({ path: outputPath });
   return url;
 }

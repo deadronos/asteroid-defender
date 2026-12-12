@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createVisualTestAsteroids, parseVisualTestConfig } from "./visualTestMode";
+import {
+  createSeededRandom,
+  createVisualTestAsteroids,
+  parseVisualTestConfig,
+} from "./visualTestMode";
 
 describe("parseVisualTestConfig", () => {
   it("returns null unless visual=1 is present", () => {
@@ -42,6 +46,33 @@ describe("parseVisualTestConfig", () => {
     });
     expect(parseVisualTestConfig("?visual=1&frames=0")?.frames).toBe(1);
     expect(parseVisualTestConfig("?visual=1&seed=nope")?.seed).toBe(177);
+  });
+});
+
+describe("createSeededRandom", () => {
+  it("repeats the same sequence for the same seed", () => {
+    const first = createSeededRandom(1234);
+    const second = createSeededRandom(1234);
+
+    for (let i = 0; i < 10; i++) {
+      expect(first()).toBe(second());
+    }
+  });
+
+  it("produces different sequences for different seeds", () => {
+    const first = createSeededRandom(1);
+    const second = createSeededRandom(2);
+
+    expect([first(), first(), first()]).not.toEqual([second(), second(), second()]);
+  });
+
+  it("stays in [0, 1)", () => {
+    const random = createSeededRandom(99);
+    for (let i = 0; i < 100; i++) {
+      const value = random();
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThan(1);
+    }
   });
 });
 
