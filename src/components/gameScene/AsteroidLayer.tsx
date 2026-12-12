@@ -36,6 +36,10 @@ const AsteroidLayer = memo(function AsteroidLayer({
       markTelemetry("asteroids:destroy", { type, baseHit: isHit, lastHitBy });
 
       const store = usePoolStore.getState();
+      // Read the wave stat multiplier before the slot is deactivated so
+      // splitter fragments inherit their parent's wave stats.
+      const slotIndex = store.asteroidIdToIndex.get(id);
+      const statScale = slotIndex === undefined ? 1 : (store.asteroids[slotIndex].statScale ?? 1);
       store.deactivateAsteroid(id);
 
       if (!isHit) {
@@ -51,7 +55,7 @@ const AsteroidLayer = memo(function AsteroidLayer({
         // Route fragments through the spawn queue so they share the
         // same backpressure, telemetry, and starvation reporting as
         // regular spawns. Composition comes from ASTEROID_CONFIGS[type].
-        enqueueAsteroidFragment(pos, type);
+        enqueueAsteroidFragment(pos, type, statScale);
       }
     },
     [onShieldImpact],
@@ -67,6 +71,7 @@ const AsteroidLayer = memo(function AsteroidLayer({
           type={ast.type}
           active={ast.active}
           healthScale={ast.healthScale}
+          statScale={ast.statScale}
           effectsQuality={effectsQuality}
           loadTier={loadTier}
           onDestroy={handleDestroy}

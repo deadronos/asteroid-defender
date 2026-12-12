@@ -46,6 +46,8 @@ interface AsteroidProps {
   active: boolean; // Pooling: Object avoids physics/rendering workloads when inactive
   /** Health multiplier carried from the spawn queue (fragment composition). */
   healthScale?: number;
+  /** Wave stat multiplier on health, speed and damage (see `game/waves`). */
+  statScale?: number;
   effectsQuality: EffectsQuality;
   loadTier: LoadTier;
   onDestroy: (
@@ -64,6 +66,7 @@ function Asteroid({
   type,
   active,
   healthScale,
+  statScale,
   effectsQuality,
   loadTier,
   onDestroy,
@@ -90,6 +93,7 @@ function Asteroid({
     active,
     cfg,
     healthScale,
+    statScale,
     bodyRef: rbRef,
     materialRef,
     frameState,
@@ -121,7 +125,7 @@ function Asteroid({
         [t.x, t.y, t.z],
         entity.isBaseHit ?? false,
         type,
-        cfg.damage,
+        cfg.damage * (statScale ?? 1),
         entity.lastHitBy ?? null,
       );
       return;

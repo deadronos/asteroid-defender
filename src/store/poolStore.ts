@@ -17,6 +17,12 @@ export interface PooledAsteroid {
    * regular spawns; always replaced with the slot (never mutated in place).
    */
   healthScale?: number;
+  /**
+   * Wave stat multiplier for this activation, carried from `SpawnData` so a
+   * pooled slot keeps the stats of the wave that spawned it. Undefined means
+   * wave 1.
+   */
+  statScale?: number;
 }
 
 export interface PooledExplosion {
@@ -46,7 +52,12 @@ interface PoolState {
 
   // Actions
   activateAsteroids: (
-    spawns: Array<{ pos: [number, number, number]; type: AsteroidType; healthScale?: number }>,
+    spawns: Array<{
+      pos: [number, number, number];
+      type: AsteroidType;
+      healthScale?: number;
+      statScale?: number;
+    }>,
   ) => void;
   deactivateAsteroid: (id: string) => void;
   triggerExplosion: (pos: [number, number, number], type: AsteroidType) => void;
@@ -125,6 +136,7 @@ export const usePoolStore = create<PoolState>((set, get) => ({
             pos: spawns[s].pos,
             type: spawns[s].type,
             healthScale: spawns[s].healthScale,
+            statScale: spawns[s].statScale,
           };
           state.asteroidIdToIndex.set(slot.id, idx);
         }
@@ -185,6 +197,7 @@ export const usePoolStore = create<PoolState>((set, get) => ({
           pos: spawns[s].pos,
           type: spawns[s].type,
           healthScale: spawns[s].healthScale,
+          statScale: spawns[s].statScale,
         };
         state.asteroidIdToIndex.set(slot.id, idx);
       }
@@ -218,6 +231,7 @@ export const usePoolStore = create<PoolState>((set, get) => ({
         active: false,
         pos: getStoragePosition(),
         healthScale: undefined,
+        statScale: undefined,
       };
       state.asteroidFreeList.push(idx);
       state.asteroidIdToIndex.delete(id);
