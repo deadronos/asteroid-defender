@@ -9,6 +9,7 @@ import OnboardingDialog from "./hud/OnboardingDialog";
 import CinematicIndicator from "./hud/CinematicIndicator";
 import { useOnboardingState } from "./hud/useOnboardingState";
 import { isVisualTestMode } from "../visual/visualTestMode";
+import AudioDirector from "../audio/AudioDirector";
 
 export default function HUD() {
   const gameState = useGameStore((state) => state.gameState);
@@ -28,6 +29,7 @@ export default function HUD() {
 
   return (
     <>
+      <AudioDirector />
       <HUDStats />
       <HUDControls openOnboarding={openOnboarding} />
 

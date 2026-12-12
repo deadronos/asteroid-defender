@@ -12,8 +12,12 @@ import {
   releaseTarget,
 } from "./turret/helpers";
 import { applyTurretDamage } from "../game/combat";
+import { emitGameAudioEvent } from "../audio/gameAudio";
 
 const LASER_COLOR = new THREE.Color(10, 2, 2);
+// The beam is continuous, so throttle its sound to a short blip instead of one
+// per frame. Four turrets firing stay well under a wall of noise.
+const LASER_SOUND_INTERVAL_SECONDS = 0.16;
 const HOLOGRAM_POINTS_X: [number, number, number][] = [
   [-1.55, 0, 0],
   [1.55, 0, 0],
@@ -56,6 +60,7 @@ export default function Turret({ id, position, rotation }: TurretProps) {
   const localTargetRef = useRef(new THREE.Vector3());
   const currentTargetRef = useRef<GameEntity | null>(null);
   const hasTargetRef = useRef(false);
+  const nextLaserSoundRef = useRef(0);
 
   const setTargetEffectsVisible = (visible: boolean) => {
     if (hasTargetRef.current === visible) return;
@@ -117,6 +122,11 @@ export default function Turret({ id, position, rotation }: TurretProps) {
       if (barrelGroupRef.current) barrelGroupRef.current.rotation.set(0, 0, 0);
 
       applyTurretDamage(nearestEntity, actualDistSq, delta, id);
+
+      if (state.clock.elapsedTime >= nextLaserSoundRef.current) {
+        emitGameAudioEvent({ type: "laserFired", x: position[0] });
+        nextLaserSoundRef.current = state.clock.elapsedTime + LASER_SOUND_INTERVAL_SECONDS;
+      }
     } else {
       // Clear our lock if no target
       if (currentTargetRef.current) {

@@ -8,6 +8,7 @@ import useGameStore from "../../store/gameStore";
 import { markTelemetry } from "../../telemetry/runtime";
 import { getLoadTier } from "../../utils/asteroidVisualQuality";
 import type { EffectsQuality } from "../../utils/visualQuality";
+import { emitGameAudioEvent } from "../../audio/gameAudio";
 
 interface AsteroidLayerProps {
   effectsQuality: EffectsQuality;
@@ -41,11 +42,13 @@ const AsteroidLayer = memo(function AsteroidLayer({
       if (!isHit) {
         useGameStore.getState().incrementDestroyed();
       } else {
+        emitGameAudioEvent({ type: "shieldHit", x: pos[0] });
         useGameStore.getState().takeDamage(damage);
         onShieldImpact?.(pos);
       }
 
       store.triggerExplosion(pos, type);
+      emitGameAudioEvent({ type: "asteroidDestroyed", x: pos[0] });
 
       if (type === "splitter" && !isHit) {
         // Route fragments through the spawn queue so they share the
