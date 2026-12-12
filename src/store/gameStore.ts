@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { markTelemetry } from "../telemetry/runtime";
 import { prefersReducedMotion } from "../utils/reducedMotion";
+import { WAVE_BREATHER_SECONDS } from "../config/waves";
+import { applyWaveClearBonus, quotaForWave } from "../game/waves";
 
 export type GameplayState = "menu" | "playing" | "paused" | "gameover";
 export type CameraMode = "cinematic" | "static";
@@ -26,6 +28,14 @@ interface GameState {
   inCinematicTransition: boolean;
   /** The target focus distance for the Depth of Field effect */
   dofFocusDistance: number;
+  /** 1-based wave number of the current run. */
+  wave: number;
+  /** Asteroids spawned so far in the current wave. */
+  waveSpawned: number;
+  /** Asteroids the current wave spawns in total. */
+  waveQuota: number;
+  /** Whole seconds left in the between-wave breather; 0 while spawning. */
+  waveBreatherRemaining: number;
   incrementDestroyed: () => void;
   setActiveAsteroids: (count: number) => void;
   takeDamage: (amount: number) => void;
@@ -35,6 +45,10 @@ interface GameState {
   togglePause: () => void;
   restartGame: () => void;
   resetGame: () => void;
+  recordWaveSpawn: () => void;
+  completeWave: () => void;
+  setWaveBreatherRemaining: (seconds: number) => void;
+  beginNextWave: () => void;
   toggleCameraMode: () => void;
   toggleReducedMotion: () => void;
   setReducedMotionFromMedia: (reduce: boolean) => void;
@@ -55,6 +69,10 @@ function freshRoundState() {
     runEndedAt: null,
     lastDamageTime: 0,
     dofFocusDistance: DEFAULT_DOF_FOCUS_DISTANCE,
+    wave: 1,
+    waveSpawned: 0,
+    waveQuota: quotaForWave(1),
+    waveBreatherRemaining: 0,
   };
 }
 
@@ -178,6 +196,39 @@ const useGameStore = create<GameState>((set) => ({
         sessionId: nextState.sessionId,
       });
       return nextState;
+    }),
+
+  recordWaveSpawn: () =>
+    set((state) =>
+      state.waveSpawned >= state.waveQuota ? state : { waveSpawned: state.waveSpawned + 1 },
+    ),
+
+  completeWave: () =>
+    set((state) => {
+      // The spawner only calls this once the arena is clear, but guard against
+      // a double call so the bonus and breather cannot apply twice.
+      if (state.waveBreatherRemaining > 0 || state.waveSpawned < state.waveQuota) return state;
+
+      markTelemetry("wave:complete", { wave: state.wave });
+      return {
+        waveBreatherRemaining: WAVE_BREATHER_SECONDS,
+        health: applyWaveClearBonus(state.health, state.maxHealth),
+      };
+    }),
+
+  setWaveBreatherRemaining: (seconds) =>
+    set({ waveBreatherRemaining: Math.max(0, Math.ceil(seconds)) }),
+
+  beginNextWave: () =>
+    set((state) => {
+      const wave = state.wave + 1;
+      markTelemetry("wave:start", { wave });
+      return {
+        wave,
+        waveSpawned: 0,
+        waveQuota: quotaForWave(wave),
+        waveBreatherRemaining: 0,
+      };
     }),
 
   toggleCameraMode: () =>

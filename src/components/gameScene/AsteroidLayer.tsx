@@ -8,6 +8,7 @@ import useGameStore from "../../store/gameStore";
 import { markTelemetry } from "../../telemetry/runtime";
 import { getLoadTier } from "../../utils/asteroidVisualQuality";
 import type { EffectsQuality } from "../../utils/visualQuality";
+import { emitGameAudioEvent } from "../../audio/gameAudio";
 
 interface AsteroidLayerProps {
   effectsQuality: EffectsQuality;
@@ -36,22 +37,28 @@ const AsteroidLayer = memo(function AsteroidLayer({
       markTelemetry("asteroids:destroy", { type, baseHit: isHit, lastHitBy });
 
       const store = usePoolStore.getState();
+      // Read the wave stat multiplier before the slot is deactivated so
+      // splitter fragments inherit their parent's wave stats.
+      const slotIndex = store.asteroidIdToIndex.get(id);
+      const statScale = slotIndex === undefined ? 1 : (store.asteroids[slotIndex].statScale ?? 1);
       store.deactivateAsteroid(id);
 
       if (!isHit) {
         useGameStore.getState().incrementDestroyed();
       } else {
+        emitGameAudioEvent({ type: "shieldHit", x: pos[0] });
         useGameStore.getState().takeDamage(damage);
         onShieldImpact?.(pos);
       }
 
       store.triggerExplosion(pos, type);
+      emitGameAudioEvent({ type: "asteroidDestroyed", x: pos[0] });
 
       if (type === "splitter" && !isHit) {
         // Route fragments through the spawn queue so they share the
         // same backpressure, telemetry, and starvation reporting as
         // regular spawns. Composition comes from ASTEROID_CONFIGS[type].
-        enqueueAsteroidFragment(pos, type);
+        enqueueAsteroidFragment(pos, type, statScale);
       }
     },
     [onShieldImpact],
@@ -67,6 +74,7 @@ const AsteroidLayer = memo(function AsteroidLayer({
           type={ast.type}
           active={ast.active}
           healthScale={ast.healthScale}
+          statScale={ast.statScale}
           effectsQuality={effectsQuality}
           loadTier={loadTier}
           onDestroy={handleDestroy}

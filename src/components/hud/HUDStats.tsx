@@ -30,15 +30,25 @@ const STATE_BADGE: Record<string, { label: string; bg: string; border: string; c
   },
 };
 
-/** Top-left HUD panel: title badge, health bar, destroyed/active stats. */
+/** Top-left HUD panel: title badge, health bar, wave, destroyed/active stats. */
 function HUDStats() {
-  const { asteroidsDestroyed, activeAsteroids, health, maxHealth, gameState } = useGameStore(
+  const {
+    asteroidsDestroyed,
+    activeAsteroids,
+    health,
+    maxHealth,
+    gameState,
+    wave,
+    waveBreatherRemaining,
+  } = useGameStore(
     useShallow((state) => ({
       asteroidsDestroyed: state.asteroidsDestroyed,
       activeAsteroids: state.activeAsteroids,
       health: state.health,
       maxHealth: state.maxHealth,
       gameState: state.gameState,
+      wave: state.wave,
+      waveBreatherRemaining: state.waveBreatherRemaining,
     })),
   );
 
@@ -126,6 +136,14 @@ function HUDStats() {
               }}
             />
           </div>
+        </div>
+
+        <div style={{ fontSize: "clamp(0.85rem, 1.8vw, 1.1rem)", marginBottom: "4px" }}>
+          <span style={{ color: "#d1d5db" }}>Wave: </span>
+          <span style={{ color: "#7ec8ff", fontWeight: "bold" }}>{wave}</span>
+          {waveBreatherRemaining > 0 ? (
+            <span style={{ color: "#facc15" }}> · cleared, next in {waveBreatherRemaining}s</span>
+          ) : null}
         </div>
 
         <div style={{ fontSize: "clamp(0.85rem, 1.8vw, 1.1rem)", marginBottom: "4px" }}>

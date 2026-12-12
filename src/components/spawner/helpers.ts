@@ -9,15 +9,16 @@ import { clamp } from "../../utils/math";
 
 import type { AsteroidType } from "../../ecs/world";
 import { random } from "../../utils/rng";
+import { pickWaveAsteroidType } from "../../game/waves";
 
 /**
- * The ambient class mix: 50% swarmer, 25% tank, 25% splitter.
+ * The ambient class mix for `wave` (1-based). Wave 1 keeps the historical
+ * 50% swarmer / 25% tank / 25% splitter split, and later waves shift towards
+ * the heavier classes (see `compositionForWave`). One seeded `random()` draw
+ * per call, so the draw sequence stays reproducible for a given seed.
  */
-export function pickAsteroidType(): AsteroidType {
-  const roll = random();
-  if (roll < 0.5) return "swarmer";
-  if (roll < 0.75) return "tank";
-  return "splitter";
+export function pickAsteroidType(wave = 1): AsteroidType {
+  return pickWaveAsteroidType(wave, random());
 }
 
 /**

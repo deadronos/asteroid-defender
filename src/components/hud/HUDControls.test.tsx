@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import HUDControls from "./HUDControls";
 import useGameStore from "../../store/gameStore";
+import { useAudioStore } from "../../audio/audioStore";
 
 const initialGameState = useGameStore.getState();
 
 beforeEach(() => {
   useGameStore.setState(initialGameState, true);
+  useAudioStore.setState(useAudioStore.getInitialState(), true);
   localStorage.clear();
 });
 
@@ -89,5 +91,15 @@ describe("HUDControls", () => {
     click("Open instructions and help");
 
     expect(openOnboarding).toHaveBeenCalledOnce();
+  });
+
+  it("toggles audio mute", () => {
+    renderControls();
+
+    expect(screen.getByLabelText("Mute audio").textContent).toBe("🔊 Sound");
+    click("Mute audio");
+
+    expect(useAudioStore.getState().muted).toBe(true);
+    expect(screen.getByLabelText("Unmute audio").textContent).toBe("🔇 Muted");
   });
 });

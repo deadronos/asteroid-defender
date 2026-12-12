@@ -21,13 +21,20 @@ export interface SpawnData {
    * undefined means full health.
    */
   healthScale?: number;
+  /**
+   * Wave stat multiplier on health, speed and damage, carried from the
+   * spawner so an asteroid keeps the stats of the wave that spawned it even
+   * if the queue drains after the wave advances. Undefined means wave 1.
+   */
+  statScale?: number;
 }
 
 let pendingSpawns: SpawnData[] = [];
 // Reused across drains so the per-frame drain does not allocate a new array.
 const drainBuffer: SpawnData[] = [];
 
-export function enqueueAsteroidSpawn(spawn: SpawnData) {
+/** Returns whether the spawn was queued; `false` means the safety valve dropped it. */
+export function enqueueAsteroidSpawn(spawn: SpawnData): boolean {
   // Safety valve: never let the queue grow without bound. Fragment bursts are
   // bounded by the asteroid pool, so realistic bursts stay under this.
   if (pendingSpawns.length >= MAX_PENDING_SPAWNS) {
@@ -38,7 +45,7 @@ export function enqueueAsteroidSpawn(spawn: SpawnData) {
       type: spawn.type,
       source: spawn.source ?? "ambient",
     });
-    return;
+    return false;
   }
 
   pendingSpawns.push(spawn);
@@ -49,6 +56,12 @@ export function enqueueAsteroidSpawn(spawn: SpawnData) {
     type: spawn.type,
     source: spawn.source ?? "ambient",
   });
+  return true;
+}
+
+/** Spawns waiting in the queue, including splitter fragments. */
+export function pendingSpawnCount(): number {
+  return pendingSpawns.length;
 }
 
 /**
@@ -65,9 +78,14 @@ export function enqueueAsteroidSpawn(spawn: SpawnData) {
  * `spread` units from the parent on X and the rest are spaced evenly between
  * `-spread` and `+spread`, so fragments never spawn co-located (overlapping
  * colliders make the first Rapier frame unpredictable). `healthScale` rides
- * along on the spawn so the pool can give each fragment its configured health.
+ * along on the spawn so the pool can give each fragment its configured health,
+ * and `statScale` keeps the parent wave's stat multiplier.
  */
-export function enqueueAsteroidFragment(pos: [number, number, number], type: AsteroidType) {
+export function enqueueAsteroidFragment(
+  pos: [number, number, number],
+  type: AsteroidType,
+  statScale = 1,
+) {
   const fragments = ASTEROID_CONFIGS[type].fragments;
   if (!fragments) return;
 
@@ -80,6 +98,7 @@ export function enqueueAsteroidFragment(pos: [number, number, number], type: Ast
       type: fragments.type,
       source: "fragment",
       healthScale: fragments.healthScale,
+      statScale,
     });
   }
 }
